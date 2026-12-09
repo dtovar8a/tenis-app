@@ -46,9 +46,28 @@ function pintarNav(activa) {
 
 // --- arranque / enrutado ----------------------------------------------------
 let iniciado = false;
+// --- navegación / volver ----------------------------------------------------
+// Cada vista lleva una "profundidad" en history.state para saber si hay una
+// pantalla anterior dentro de la app (y no salir de ella al pulsar Volver).
+let ultimaProf = -1;
+function sellarProfundidad() {
+  const st = history.state;
+  if (st && typeof st.d === 'number') ultimaProf = st.d;
+  else { ultimaProf += 1; try { history.replaceState({ d: ultimaProf }, ''); } catch { } }
+}
+function volver(porDefecto = '#/ranking') {
+  const d = history.state?.d ?? 0;
+  if (d > 0) history.back(); else location.hash = porDefecto; // si es la primera vista, a un destino seguro
+}
+function botonVolver(porDefecto) {
+  const b = el('button', { class: 'btn btn-peq', text: '← Volver' });
+  b.addEventListener('click', () => volver(porDefecto));
+  return b;
+}
+
 async function enrutar() {
   const hash = location.hash || '#/ranking';
-  const partes = hash.slice(2).split('/'); // "ranking" | "jugador/123"
+  const partes = hash.slice(2).split('/'); // "ranking" | "jugador/123" | "jugador/123/partidos"
 
   if (!gh.conexion.configurada) return pantallaConectar();
 
@@ -59,11 +78,12 @@ async function enrutar() {
   }
 
   const sec = partes[0] || 'ranking';
+  sellarProfundidad();
   pintarNav(['jugador'].includes(sec) ? 'ranking' : ['torneo'].includes(sec) ? 'torneos' : sec);
   vista().classList.toggle('ancho-completo', sec === 'ranking' || sec === 'torneos'); // los listados usan todo el ancho
   try {
     if (sec === 'ranking') return pagRanking();
-    if (sec === 'jugador') return pagJugador(Number(partes[1]));
+    if (sec === 'jugador') return pagJugador(Number(partes[1]), partes[2]);
     if (sec === 'torneos') return pagTorneos();
     if (sec === 'torneo') return pagTorneo(Number(partes[1]));
     if (sec === 'config') return pagConfig();
@@ -319,14 +339,14 @@ function cabeceraTabla(refrescar) {
 // ===========================================================================
 // JUGADOR
 // ===========================================================================
-async function pagJugador(id) {
+async function pagJugador(id, tabInicial) {
   cargando('Cargando jugador…');
   const base = D.estado.jugadores.get(id);
   const seg = await D.cargarSeguido(id).catch(() => null);
   const datos = base || seg?.base;
   if (!datos) { // no está en el ranking ni seguido: al menos su ficha oficial (iframe por id)
     limpiar(vista());
-    vista().append(el('a', { href: '#/ranking', class: 'btn btn-peq', text: '← Ranking' }));
+    vista().append(botonVolver('#/ranking'));
     vista().append(el('div', { class: 'aviso', style: 'margin-top:.7rem', text: 'Este jugador no está en el ranking actual ni lo sigues. Su ficha oficial:' }));
     vista().append(tabFicha(id));
     return;
@@ -335,7 +355,7 @@ async function pagJugador(id) {
   const preinscrito = await D.torneosInscrito(id).catch(() => []);
 
   limpiar(vista());
-  vista().append(el('a', { href: '#/ranking', class: 'btn btn-peq', text: '← Ranking' }));
+  vista().append(botonVolver('#/ranking'));
 
   const perfil = el('div', { class: 'tarjeta p1', style: 'margin-top:.7rem' });
   const foto = escapaUrlFoto(seg?.base?.foto || datos.foto);
@@ -362,9 +382,11 @@ async function pagJugador(id) {
   const panel = el('div');
   const pestanas = el('div', { class: 'pestanas' });
   const tabs = [['resumen', 'Resumen'], ['ficha', 'Ficha oficial'], ['partidos', 'Partidos']];
-  let activa = 'resumen';
+  let activa = tabs.some(t => t[0] === tabInicial) ? tabInicial : 'resumen';
   function pintarTab() {
     [...pestanas.children].forEach((b, i) => b.className = tabs[i][0] === activa ? 'activo' : '');
+    // reflejar la pestaña en la URL (sin crear entrada nueva) para que al Volver se restaure
+    try { history.replaceState(history.state, '', `#/jugador/${id}/${activa}`); } catch { }
     limpiar(panel);
     if (activa === 'resumen') panel.append(tabResumen(datos, seg, preinscrito));
     if (activa === 'ficha') panel.append(tabFicha(id));
@@ -762,7 +784,7 @@ async function pagTorneo(id) {
   const insc = await D.cargarInscritos(id).catch(() => null);
 
   limpiar(vista());
-  vista().append(el('a', { href: '#/torneos', class: 'btn btn-peq', text: '← Torneos' }));
+  vista().append(botonVolver('#/torneos'));
   const cab = el('div', { class: 'tarjeta p1', style: 'margin-top:.7rem' });
   cab.append(el('h1', { style: 'margin:0 0 .3rem', text: t.title }));
   cab.append(el('div', { class: 'silencio', text: `${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)}${t.federacion ? ' · ' + t.federacion : ''}` }));
