@@ -262,10 +262,10 @@ function pagRanking() {
   actualizar();
 }
 
-// Lanza el refresco dirigido del registro recién seguido (si el token lo permite).
-async function refrescarRegistro(tipo, id, que) {
-  try { await gh.lanzarRefresco(tipo, id); toast(`Siguiendo. Descargando ${que}… (~1 min). Luego pulsa ⟳.`); }
-  catch { toast(`Siguiendo. ${que[0].toUpperCase() + que.slice(1)} llegarán en la próxima actualización.`); }
+// Aviso al seguir. La descarga se hace en el PC (tarea programada), no en GitHub
+// (iSquad bloquea sus servidores), así que los datos llegan en la próxima actualización.
+function refrescarRegistro(tipo, id, que) {
+  toast(`Siguiendo. ${que[0].toUpperCase() + que.slice(1)} se descargarán en la próxima actualización; luego pulsa ⟳.`);
 }
 
 function botonEstrella(id) {
@@ -904,15 +904,7 @@ async function pagConfig() {
   c4.append(el('h2', { style: 'margin-top:0', text: 'Datos' }));
   const m = D.estado.meta;
   c4.append(el('p', { class: 'silencio', style: 'font-size:.85rem', html: `Última actualización: <b>${new Date(m.generado).toLocaleString('es-ES')}</b><br>Ranking: ${m.ranking?.descripcion} (${m.ranking?.fecha})<br>Torneos: ${m.contadores?.torneos ?? '—'} · con inscritos: ${m.contadores?.torneos_con_inscritos ?? '—'}` }));
-  const estadoRun = el('div', { class: 'silencio', style: 'font-size:.82rem; margin:.4rem 0' });
-  c4.append(el('button', { class: 'btn btn-primario', text: 'Actualizar ahora',
-    onclick: async (ev) => {
-      ev.target.disabled = true; estadoRun.textContent = 'Lanzando descarga…';
-      try { await gh.lanzarDescarga(); estadoRun.textContent = 'Descarga en marcha. Tarda 1-2 min; luego recarga la app.'; toast('Actualización lanzada.'); }
-      catch (e) { estadoRun.textContent = e.message; } finally { ev.target.disabled = false; }
-    } }));
-  c4.append(estadoRun);
-  gh.ultimaEjecucion().then(r => { if (r) estadoRun.textContent = `Última descarga: ${r.estado}${r.resultado ? ' / ' + r.resultado : ''} (${new Date(r.fecha).toLocaleString('es-ES')}).`; }).catch(() => {});
+  c4.append(el('p', { class: 'silencio', style: 'font-size:.82rem; margin:.5rem 0 0', html: 'Los datos se descargan automáticamente en el ordenador (tarea programada, 2 veces al día): iSquad no permite descargas desde servidores externos. Cuando quieras ver lo más reciente, pulsa <b>⟳</b> arriba para recargar.' }));
   vista().append(c4);
 
   // conexión
