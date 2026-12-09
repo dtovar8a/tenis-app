@@ -106,6 +106,19 @@ export async function lanzarDescarga(fichero = 'descarga.yml') {
   throw new Error(`No se pudo lanzar la descarga (GitHub ${res.status}). ¿El token tiene permiso de Actions?`);
 }
 
+// Refresco dirigido de un solo registro (lo lanza la app al seguir).
+// tipo: 'jugador' | 'torneo'. Requiere permiso de Actions.
+export async function lanzarRefresco(tipo, id) {
+  const url = `${apiBase()}/actions/workflows/refresca.yml/dispatches`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: cabeceras({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ ref: conexion.rama, inputs: { tipo, id: String(id) } }),
+  });
+  if (res.status === 204) return true;
+  throw new Error(`No se pudo lanzar el refresco (GitHub ${res.status}).`);
+}
+
 // Estado de la última ejecución del flujo (para "Actualizar ahora").
 export async function ultimaEjecucion(fichero = 'descarga.yml') {
   const url = `${apiBase()}/actions/workflows/${fichero}/runs?per_page=1`;

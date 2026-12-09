@@ -60,7 +60,7 @@ async function enrutar() {
 
   const sec = partes[0] || 'ranking';
   pintarNav(['jugador'].includes(sec) ? 'ranking' : ['torneo'].includes(sec) ? 'torneos' : sec);
-  vista().classList.toggle('ancho-completo', sec === 'ranking'); // el listado usa todo el ancho
+  vista().classList.toggle('ancho-completo', sec === 'ranking' || sec === 'torneos'); // los listados usan todo el ancho
   try {
     if (sec === 'ranking') return pagRanking();
     if (sec === 'jugador') return pagJugador(Number(partes[1]));
@@ -242,13 +242,22 @@ function pagRanking() {
   actualizar();
 }
 
+// Lanza el refresco dirigido del registro recién seguido (si el token lo permite).
+async function refrescarRegistro(tipo, id, que) {
+  try { await gh.lanzarRefresco(tipo, id); toast(`Siguiendo. Descargando ${que}… (~1 min). Luego pulsa ⟳.`); }
+  catch { toast(`Siguiendo. ${que[0].toUpperCase() + que.slice(1)} llegarán en la próxima actualización.`); }
+}
+
 function botonEstrella(id) {
   const b = el('button', { class: 'estrella' + (D.sigue(id) ? ' on' : ''), text: D.sigue(id) ? '★' : '☆', title: 'Seguir' });
   b.addEventListener('click', async (ev) => {
     ev.stopPropagation();
     b.disabled = true;
-    try { const ahora = await D.alternarSeguido(id); b.className = 'estrella' + (ahora ? ' on' : ''); b.textContent = ahora ? '★' : '☆'; toast(ahora ? 'Siguiendo. Se descargarán sus partidos en la próxima actualización.' : 'Dejaste de seguir.'); }
-    catch (e) { toast('No se pudo guardar: ' + e.message); }
+    try {
+      const ahora = await D.alternarSeguido(id);
+      b.className = 'estrella' + (ahora ? ' on' : ''); b.textContent = ahora ? '★' : '☆';
+      if (ahora) refrescarRegistro('jugador', id, 'sus partidos'); else toast('Dejaste de seguir.');
+    } catch (e) { toast('No se pudo guardar: ' + e.message); }
     finally { b.disabled = false; }
   });
   return b;
@@ -366,19 +375,38 @@ function botonSeguirGrande(id) {
   const b = el('button', { class: 'btn ' + (D.sigue(id) ? 'activo-seguir' : 'btn-primario'), text: D.sigue(id) ? '★ Siguiendo' : '☆ Seguir' });
   b.addEventListener('click', async () => {
     b.disabled = true;
-    try { const a = await D.alternarSeguido(id); b.className = 'btn ' + (a ? 'activo-seguir' : 'btn-primario'); b.textContent = a ? '★ Siguiendo' : '☆ Seguir'; toast(a ? 'Siguiendo. Sus partidos llegarán en la próxima actualización.' : 'Dejaste de seguir.'); }
+    try { const a = await D.alternarSeguido(id); b.className = 'btn ' + (a ? 'activo-seguir' : 'btn-primario'); b.textContent = a ? '★ Siguiendo' : '☆ Seguir'; if (a) refrescarRegistro('jugador', id, 'sus partidos'); else toast('Dejaste de seguir.'); }
     catch (e) { toast('Error: ' + e.message); } finally { b.disabled = false; }
   });
   return b;
 }
 
+// --- fechas de la ficha (una competición puntúa 12 meses) -------------------
+const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+// Índice de mes (año*12 + mes0) del ranking a partir de su descripción.
+function idxMesRanking(desc) {
+  const m = String(desc || '').toLowerCase().match(/(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(\d{4})/);
+  return m ? (+m[2]) * 12 + MESES_ES.indexOf(m[1]) : null;
+}
+function idxMesFin(f) { const m = String(f || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? (+m[3]) * 12 + (+m[2] - 1) : null; }
+function tsFin(f) { const m = String(f || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : 0; }
+function etiquetaMes(idx) { if (idx == null) return ''; const y = Math.floor(idx / 12), m0 = ((idx % 12) + 12) % 12; return `${MESES_ES[m0][0].toUpperCase() + MESES_ES[m0].slice(1)} ${y}`; }
+
 function tabResumen(datos, seg, preinscrito = []) {
   const c = el('div');
-  // torneos en los que está preinscrito (de los datos descargados)
-  if (preinscrito.length) {
-    c.append(el('h2', { text: `Preinscrito en (${preinscrito.length})` }));
+  // Preinscrito: solo torneos cuya fecha de fin sea de hoy en adelante.
+  const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
+  const futuros = preinscrito.filter(t => {
+    const d = (t.end || t.start || '').slice(0, 10);
+    if (!d) return true;
+    const [y, m, dd] = d.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, dd || 1).getTime() >= hoy0.getTime();
+  });
+  if (futuros.length) {
+    c.append(el('h2', { text: `Preinscrito en (${futuros.length})` }));
     const cont = el('div', { class: 'tarjeta' });
-    preinscrito.forEach(t => cont.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
+    futuros.forEach(t => cont.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
       el('div', { class: 'jug-info' }, [
         el('div', { class: 'jug-nom', text: t.title }),
         el('div', { class: 'jug-meta', text: `${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)}${t.siglas ? ' · ' + t.siglas : ''}` }),
@@ -386,19 +414,54 @@ function tabResumen(datos, seg, preinscrito = []) {
       el('span', { class: 'silencio', text: '›' }),
     ])));
     c.append(cont);
+  } else if (preinscrito.length) {
+    c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: 'No tiene preinscripciones con fecha de hoy en adelante.' }));
   } else if (D.sigue(datos.id_jugador)) {
     c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: 'No aparece inscrito en ningún torneo de los descargados (Comunidad Valenciana y torneos seguidos, en tus categorías).' }));
   }
-  // torneos que computan (de la ficha) si está seguido
+
+  // Torneos que puntúan (de la ficha) si está seguido. Una competición computa 12
+  // meses: al pasar el ranking al mes siguiente caen los del mes más antiguo de la
+  // ventana. Se resaltan esos. También se muestran los 2 siguientes que entrarían.
   if (seg?.ficha?.length) {
-    const comp = seg.ficha.filter(t => t.es_computable);
-    c.append(el('h2', { text: `Torneos que computan (${comp.length})` }));
+    const idxRk = idxMesRanking(D.estado.meta?.ranking?.descripcion);
+    const idxCae = idxRk != null ? idxRk - 11 : null; // mes que dejará de puntuar al actualizar
+    const comp = seg.ficha.filter(t => t.es_computable).sort((a, b) => tsFin(b.fecha_fin) - tsFin(a.fecha_fin));
+    const totalPts = comp.reduce((s, t) => s + (Number(t.puntos) || 0), 0);
+    const hayCae = idxCae != null && comp.some(t => idxMesFin(t.fecha_fin) === idxCae);
+
+    c.append(el('h2', { text: `Torneos que puntúan (${comp.length})` }));
+    c.append(el('p', { class: 'silencio', style: 'margin:-.2rem 0 .6rem', text: `Suman ${totalPts.toFixed(2).replace(/\.00$/, '')} puntos de su ranking.` }));
     const cont = el('div', { class: 'tarjeta' });
-    comp.forEach(t => cont.append(el('div', { class: 'partido' }, [
-      el('div', { class: 'vs' }, [el('div', { text: t.nombre }), el('div', { class: 'sets', text: `${t.fecha_mostrar} · ${t.categoria?.trim?.() || ''}` })]),
-      el('div', { class: 'marcador gano', text: `${t.puntos} pts` }),
-    ])));
+    comp.forEach(t => {
+      const cae = idxCae != null && idxMesFin(t.fecha_fin) === idxCae;
+      const nom = el('div', {}, [t.nombre]);
+      if (cae) nom.append(el('span', { class: 'badge rojo', style: 'margin-left:.4rem', text: '⚠ cae el próximo mes' }));
+      cont.append(el('div', { class: 'partido' + (cae ? ' cae-pronto' : '') }, [
+        el('div', { class: 'vs' }, [nom, el('div', { class: 'sets', text: `${t.fecha_fin} · ${(t.nombre_edad || t.categoria || '').trim()}` })]),
+        el('div', { class: 'marcador gano', text: `${t.puntos} pts` }),
+      ]));
+    });
     c.append(cont);
+
+    if (idxCae != null) {
+      c.append(el('p', { class: 'silencio', style: 'margin-top:.5rem', html: hayCae
+        ? `Lo marcado en rojo (de <b>${etiquetaMes(idxCae)}</b>) dejará de puntuar cuando el ranking pase a <b>${etiquetaMes(idxRk + 1)}</b>.`
+        : `Ninguno cae el próximo mes. Los de <b>${etiquetaMes(idxCae)}</b> serían los primeros en caer al pasar a <b>${etiquetaMes(idxRk + 1)}</b>.` }));
+    }
+
+    // Los 2 siguientes (no computan ahora) que entrarían a puntuar.
+    const sig = seg.ficha.filter(t => !t.es_computable && (Number(t.puntos) || 0) > 0)
+      .sort((a, b) => (Number(b.puntos) || 0) - (Number(a.puntos) || 0)).slice(0, 2);
+    if (sig.length) {
+      c.append(el('h2', { style: 'margin-top:1rem', text: 'Siguientes (entrarían a puntuar)' }));
+      const cont2 = el('div', { class: 'tarjeta' });
+      sig.forEach(t => cont2.append(el('div', { class: 'partido' }, [
+        el('div', { class: 'vs' }, [el('div', { text: t.nombre }), el('div', { class: 'sets', text: `${t.fecha_fin} · ${(t.nombre_edad || t.categoria || '').trim()}` })]),
+        el('div', { class: 'marcador', text: `${t.puntos} pts` }),
+      ])));
+      c.append(cont2);
+    }
     c.append(el('p', { class: 'silencio', style: 'margin-top:.6rem', text: 'Pulsa “Ficha oficial” para ver el detalle completo y “Partidos” para los resultados.' }));
   } else {
     c.append(el('div', { class: 'aviso', html: 'Sigue a este jugador para descargar sus torneos y partidos. Mientras, puedes ver su <b>Ficha oficial</b>.' }));
@@ -419,19 +482,22 @@ function msFecha(f) { // "dd-mm-yyyy hh:mm" -> ms
   const m = String(f || '').match(/(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
   return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
 }
-function rondaCorta(r) { const m = String(r || '').match(/Jornada\s*(\d+)/i); return m ? 'J' + m[1] : (r || ''); }
-
 function tabPartidos(id, seg) {
   const c = el('div');
-  if (!seg) { c.append(el('div', { class: 'aviso', html: 'Síguelo para ver sus partidos. Pulsa <b>☆ Seguir</b> arriba.' })); return c; }
+  if (!seg) {
+    if (D.sigue(id)) c.append(el('div', { class: 'aviso', html: 'Descargando sus partidos… puede tardar ~1 minuto. Pulsa <b>⟳</b> (arriba) para comprobar.' }));
+    else c.append(el('div', { class: 'aviso', html: 'Síguelo para ver sus partidos. Pulsa <b>☆ Seguir</b> arriba.' }));
+    return c;
+  }
   const partidos = seg.partidos || [];
   if (!partidos.length) { c.append(el('p', { class: 'silencio', text: 'Sin partidos registrados.' })); return c; }
 
-  // agrupar por torneo real (id_campeonato); el nombre está en p.torneo
+  // agrupar por categoría dentro del torneo (id_comp): un torneo con 2 categorías
+  // se muestra como dos bloques distintos. El nombre del torneo está en p.torneo.
   const grupos = new Map();
   for (const p of partidos) {
-    const k = p.id_campeonato ?? p.torneo ?? '—';
-    if (!grupos.has(k)) grupos.set(k, { nombre: p.torneo || '—', ps: [] });
+    const k = p.id_comp ?? p.id_campeonato ?? p.torneo ?? '—';
+    if (!grupos.has(k)) grupos.set(k, { nombre: p.torneo || '—', cat: p.cat || '', ps: [] });
     grupos.get(k).ps.push(p);
   }
   // dentro de cada torneo, por fecha ascendente; torneos, el más reciente primero
@@ -448,7 +514,10 @@ function tabPartidos(id, seg) {
   for (const g of arr) {
     const cont = el('div', { class: 'tarjeta bloque-torneo' });
     const f0 = (g.ps[0].fecha || '').slice(0, 10), f1 = (g.ps.at(-1).fecha || '').slice(0, 10);
-    cont.append(el('div', { class: 'cab' }, [el('span', { text: g.nombre }), el('span', { class: 'silencio', text: f0 === f1 ? f0 : `${f0} – ${f1}` })]));
+    cont.append(el('div', { class: 'cab' }, [
+      el('span', {}, [g.nombre, g.cat ? el('span', { class: 'badge verde', style: 'margin-left:.5rem', text: g.cat }) : '']),
+      el('span', { class: 'silencio', text: f0 === f1 ? f0 : `${f0} – ${f1}` }),
+    ]));
 
     const tbody = el('tbody');
     for (const p of g.ps) {
@@ -463,7 +532,7 @@ function tabPartidos(id, seg) {
       const res = detalle || (p.mostrar_resultado == 1 ? '' : (p.estado || '—'));
       tbody.append(el('tr', { class: gano ? 'fila-gano' : perdio ? 'fila-perdio' : '' }, [
         el('td', { class: 'col-fecha', text: (p.fecha || '').slice(0, 10) }),
-        el('td', { class: 'col-ronda', text: rondaCorta(p.ronda) }),
+        el('td', { class: 'col-ronda', text: p.ronda || '' }),
         el('td', { class: 'col-rival', text: rival }),
         el('td', { class: 'col-res', text: res }),
         el('td', { class: 'col-gp', text: gano ? 'G' : perdio ? 'P' : '' }),
@@ -481,77 +550,152 @@ function tabPartidos(id, seg) {
 // ===========================================================================
 // TORNEOS
 // ===========================================================================
-const estadoTor = { mes: '', fed: '', busca: '', soloSeguidos: false };
+const estadoTor = { busca: '', soloSeguidos: false, col: {}, orden: 'start', asc: false };
 
-function mesDe(fechaStr) { return (fechaStr || '').slice(0, 7); }
-function nombreMes(ym) {
-  if (!ym) return '';
-  const [a, m] = ym.split('-');
-  return new Date(a, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+// Botón de seguir torneo (para la tabla/tarjetas del listado).
+function botonEstrellaTorneo(id) {
+  const b = el('button', { class: 'estrella' + (D.sigueTorneo(id) ? ' on' : ''), text: D.sigueTorneo(id) ? '★' : '☆', title: 'Seguir torneo' });
+  b.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    b.disabled = true;
+    try {
+      const a = await D.alternarTorneoSeguido(id);
+      b.className = 'estrella' + (a ? ' on' : ''); b.textContent = a ? '★' : '☆';
+      if (a) refrescarRegistro('torneo', id, 'sus inscritos'); else toast('Dejaste de seguir el torneo.');
+    } catch (e) { toast('No se pudo guardar: ' + e.message); }
+    finally { b.disabled = false; }
+  });
+  return b;
 }
 
 async function pagTorneos() {
   cargando('Cargando torneos…');
   const torneos = await D.cargarTorneos();
   const indice = D.estado.indice || (D.estado.indice = (await gh.leerJson('data/indice_inscritos.json').catch(() => null)) || {});
-  limpiar(vista());
-  vista().append(el('h1', { text: 'Torneos' }));
+  const seguidosSet = new Set((D.estado.config.seguidos || []).map(Number));
+  const esEscritorio = window.matchMedia('(min-width: 820px)').matches;
 
-  // meses presentes (por fecha de inicio)
-  const meses = [...new Set(torneos.map(t => mesDe(t.start)).filter(Boolean))].sort().reverse();
-  if (!estadoTor.mes && meses.length) estadoTor.mes = meses.includes(mesDe(new Date().toISOString())) ? mesDe(new Date().toISOString()) : meses[0];
-  const feds = [...new Set(torneos.map(t => t.siglas).filter(Boolean))].sort();
+  // Columnas: get() devuelve lo que se muestra/filtra; fecha ordena como texto YYYY-MM-DD.
+  const finInsc = t => (indice[t.id]?.fin_inscripcion || '').slice(0, 10);
+  const COLS_TOR = [
+    { k: 'start', t: 'Inicio', get: t => (t.start || '').slice(0, 10) },
+    { k: 'end', t: 'Fin', get: t => (t.end || '').slice(0, 10) },
+    { k: 'fin_insc', t: 'Fin inscr.', get: t => finInsc(t) || '—' },
+    { k: 'title', t: 'Torneo', get: t => t.title || '', ancho: true },
+    { k: 'siglas', t: 'Fed.', get: t => t.siglas || '' },
+  ];
+
+  limpiar(vista());
+  vista().append(el('div', { class: 'cabecera-pag' }, [
+    el('h1', { text: 'Torneos', style: 'margin:0' }),
+    el('span', { class: 'sub', text: `${torneos.length} en la ventana descargada` }),
+  ]));
 
   const barra = el('div', { class: 'barra-filtros' });
-  const selMes = el('select'); selMes.append(el('option', { value: '', text: 'Todos los meses' }));
-  meses.forEach(m => selMes.append(el('option', { value: m, text: nombreMes(m), selected: estadoTor.mes === m })));
-  selMes.addEventListener('change', () => { estadoTor.mes = selMes.value; render(); });
-  const selFed = el('select'); selFed.append(el('option', { value: '', text: 'Todas las federaciones' }));
-  feds.forEach(f => selFed.append(el('option', { value: f, text: f, selected: estadoTor.fed === f })));
-  selFed.addEventListener('change', () => { estadoTor.fed = selFed.value; render(); });
   const busca = el('input', { type: 'search', class: 'busca', placeholder: 'Buscar torneo…', value: estadoTor.busca });
-  busca.addEventListener('input', () => { estadoTor.busca = busca.value; render(); });
-  barra.append(selMes, selFed, busca);
+  busca.addEventListener('input', () => { estadoTor.busca = busca.value; actualizar(); });
+  barra.append(busca);
+  barra.append((() => { const b = el('button', { class: 'chip' + (estadoTor.soloSeguidos ? ' activo' : ''), text: '★ Con seguidos inscritos' }); b.addEventListener('click', () => { estadoTor.soloSeguidos = !estadoTor.soloSeguidos; b.classList.toggle('activo'); actualizar(); }); return b; })());
   vista().append(barra);
 
-  const barra2 = el('div', { class: 'barra-filtros' });
-  barra2.append(el('button', { class: 'chip' + (estadoTor.soloSeguidos ? ' activo' : ''), text: '★ Con seguidos inscritos',
-    onclick: () => { estadoTor.soloSeguidos = !estadoTor.soloSeguidos; render(); } }));
-  vista().append(barra2);
-
-  const cont = el('div'); vista().append(cont);
-  const seguidosSet = new Set((D.estado.config.seguidos || []).map(Number));
-
-  function render() {
+  function filtrar() {
     const q = estadoTor.busca.toLowerCase();
     let l = torneos;
-    if (estadoTor.mes) l = l.filter(t => mesDe(t.start) === estadoTor.mes || mesDe(t.end) === estadoTor.mes);
-    if (estadoTor.fed) l = l.filter(t => t.siglas === estadoTor.fed);
-    if (q) l = l.filter(t => (t.title || '').toLowerCase().includes(q));
+    if (q) l = l.filter(t => (t.title || '').toLowerCase().includes(q) || (t.siglas || '').toLowerCase().includes(q) || (t.provincia || '').toLowerCase().includes(q));
     if (estadoTor.soloSeguidos) l = l.filter(t => (indice[t.id]?.seguidos || []).some(id => seguidosSet.has(Number(id))));
-    limpiar(cont);
-    cont.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .6rem', text: `${l.length} torneos` }));
-    const lista = el('div', { class: 'tarjeta' });
-    for (const t of l) {
-      const info = indice[t.id];
-      const tieneSeguidos = info && (info.seguidos || []).some(id => seguidosSet.has(Number(id)));
-      const badges = el('div', { style: 'display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.2rem' });
-      if (info) badges.append(el('span', { class: 'badge verde', text: 'Inscritos' }));
-      if (tieneSeguidos) badges.append(el('span', { class: 'badge', text: '★ seguidos' }));
-      if (D.sigueTorneo(t.id)) badges.append(el('span', { class: 'badge azul', text: 'Siguiendo' }));
-      lista.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
-        el('div', { class: 'jug-info' }, [
-          el('div', { class: 'jug-nom', text: t.title }),
-          el('div', { class: 'jug-meta', text: `${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)} · ${t.siglas}${t.provincia ? ' · ' + t.provincia : ''}` }),
-          badges,
-        ]),
-        el('span', { class: 'silencio', text: '›' }),
-      ]));
+    for (const c of COLS_TOR) {
+      const f = (estadoTor.col[c.k] || '').trim().toLowerCase();
+      if (f) l = l.filter(t => String(c.get(t)).toLowerCase().includes(f));
     }
-    if (!l.length) lista.append(el('div', { class: 'p1 silencio', text: 'No hay torneos con estos filtros.' }));
-    cont.append(lista);
+    const col = COLS_TOR.find(c => c.k === estadoTor.orden) || COLS_TOR[0];
+    const dir = estadoTor.asc ? 1 : -1;
+    return [...l].sort((a, b) => {
+      const va = col.get(a), vb = col.get(b);
+      if (col.k === 'fin_insc') { const na = va === '—', nb = vb === '—'; if (na && nb) return 0; if (na) return 1; if (nb) return -1; }
+      const r = (col.k === 'title' || col.k === 'siglas') ? String(va).localeCompare(String(vb), 'es') : (va < vb ? -1 : va > vb ? 1 : 0);
+      return r * dir;
+    });
   }
-  render();
+
+  function badgesTorneo(t) {
+    const info = indice[t.id];
+    const tieneSeguidos = info && (info.seguidos || []).some(id => seguidosSet.has(Number(id)));
+    const b = [];
+    if (info) b.push(el('span', { class: 'badge verde', text: 'Inscritos' }));
+    if (tieneSeguidos) b.push(el('span', { class: 'badge', text: '★ seguidos' }));
+    if (D.sigueTorneo(t.id)) b.push(el('span', { class: 'badge azul', text: 'Siguiendo' }));
+    return b;
+  }
+
+  const cont = el('div'); vista().append(cont);
+  const contador = el('p', { class: 'silencio', style: 'margin:.3rem 0 .6rem' });
+  let cuerpo;
+
+  if (esEscritorio) {
+    const trHead = el('tr'), trFiltro = el('tr'), headerThs = [], filtroThs = [];
+    const flecha = k => (estadoTor.orden === k ? (estadoTor.asc ? ' ▲' : ' ▼') : '');
+    for (const c of COLS_TOR) {
+      const th = el('th', { class: 'col-head' + (c.ancho ? ' ancho' : ''), text: c.t + flecha(c.k) });
+      th.addEventListener('click', () => {
+        if (estadoTor.orden === c.k) estadoTor.asc = !estadoTor.asc; else { estadoTor.orden = c.k; estadoTor.asc = true; }
+        [...trHead.children].forEach((h, i) => { if (COLS_TOR[i]) h.textContent = COLS_TOR[i].t + flecha(COLS_TOR[i].k); });
+        actualizar();
+      });
+      headerThs.push(th); trHead.append(th);
+      const thf = el('th', { class: 'col-filtro' });
+      const inp = el('input', { class: 'f-col', type: 'text', placeholder: 'filtrar…', value: estadoTor.col[c.k] || '' });
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('input', () => { estadoTor.col[c.k] = inp.value; actualizar(); });
+      thf.append(inp); filtroThs.push(thf); trFiltro.append(thf);
+    }
+    const thS = el('th', { class: 'col-head', text: '' }); headerThs.push(thS); trHead.append(thS);
+    const thSf = el('th', { class: 'col-filtro' }); filtroThs.push(thSf); trFiltro.append(thSf);
+    const tbody = el('tbody'); cuerpo = tbody;
+    const tabla = el('table', { class: 'rk' }, [el('thead', {}, [trHead, trFiltro]), tbody]);
+    cont.append(contador, el('div', { class: 'tarjeta tabla-rk' }, tabla));
+    requestAnimationFrame(() => {
+      const barraH = document.querySelector('.barra-sup').offsetHeight;
+      const hRow = tabla.tHead.rows[0].offsetHeight;
+      headerThs.forEach(th => (th.style.top = barraH + 'px'));
+      filtroThs.forEach(th => (th.style.top = (barraH + hRow) + 'px'));
+    });
+  } else {
+    cuerpo = el('div', { class: 'tarjeta' });
+    cont.append(contador, cuerpo);
+  }
+
+  function filaTablaTorneo(t) {
+    const tr = el('tr', { onclick: () => (location.hash = `#/torneo/${t.id}`) });
+    tr.append(el('td', { class: 'num', text: COLS_TOR[0].get(t) }));
+    tr.append(el('td', { class: 'num', text: COLS_TOR[1].get(t) }));
+    tr.append(el('td', { class: 'num', text: COLS_TOR[2].get(t) }));
+    const tdNom = el('td'); tdNom.append(el('div', {}, [t.title || '', ...badgesTorneo(t).map(b => { b.style.marginLeft = '.35rem'; return b; })]));
+    tr.append(tdNom);
+    tr.append(el('td', { text: t.siglas || '', title: t.federacion || '' }));
+    const tdEst = el('td'); tdEst.append(botonEstrellaTorneo(t.id)); tr.append(tdEst);
+    return tr;
+  }
+  function filaTarjetaTorneo(t) {
+    const badges = el('div', { style: 'display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.2rem' }, badgesTorneo(t));
+    const fi = finInsc(t);
+    return el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
+      el('div', { class: 'jug-info' }, [
+        el('div', { class: 'jug-nom', text: t.title }),
+        el('div', { class: 'jug-meta', text: `${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)} · ${t.siglas || ''}${fi ? ' · inscr. hasta ' + fi : ''}` }),
+        badges,
+      ]),
+      botonEstrellaTorneo(t.id),
+    ]);
+  }
+
+  function actualizar() {
+    const l = filtrar();
+    contador.textContent = `${l.length} torneos`;
+    limpiar(cuerpo);
+    for (const t of l) cuerpo.append(esEscritorio ? filaTablaTorneo(t) : filaTarjetaTorneo(t));
+    if (!l.length) cuerpo.append(esEscritorio ? el('tr', {}, el('td', { colspan: 6, class: 'p1 silencio', text: 'No hay torneos con estos filtros.' })) : el('div', { class: 'p1 silencio', text: 'No hay torneos con estos filtros.' }));
+  }
+  actualizar();
 }
 
 // ===========================================================================
@@ -573,7 +717,7 @@ async function pagTorneo(id) {
   const bSeg = el('button', { class: 'btn btn-peq ' + (D.sigueTorneo(id) ? 'activo-seguir' : ''), text: D.sigueTorneo(id) ? '★ Siguiendo torneo' : '☆ Seguir torneo' });
   bSeg.addEventListener('click', async () => {
     bSeg.disabled = true;
-    try { const a = await D.alternarTorneoSeguido(id); bSeg.className = 'btn btn-peq ' + (a ? 'activo-seguir' : ''); bSeg.textContent = a ? '★ Siguiendo torneo' : '☆ Seguir torneo'; toast(a ? 'Siguiendo torneo. Sus inscritos llegarán en la próxima actualización.' : 'Dejaste de seguir el torneo.'); }
+    try { const a = await D.alternarTorneoSeguido(id); bSeg.className = 'btn btn-peq ' + (a ? 'activo-seguir' : ''); bSeg.textContent = a ? '★ Siguiendo torneo' : '☆ Seguir torneo'; if (a) refrescarRegistro('torneo', id, 'sus inscritos'); else toast('Dejaste de seguir el torneo.'); }
     catch (e) { toast('Error: ' + e.message); } finally { bSeg.disabled = false; }
   });
   acciones.append(bSeg);

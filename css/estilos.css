@@ -156,6 +156,14 @@ tr.fila-perdio td { background: rgba(192,57,43,.12); color: var(--rojo); }
 .badge { display: inline-block; font-size: .7rem; padding: .12rem .45rem; border-radius: 999px; background: var(--borde); color: var(--suave); }
 .badge.verde { background: rgba(22,163,122,.15); color: var(--verde-claro); }
 .badge.azul { background: rgba(29,111,184,.15); color: var(--pista); }
+.badge.rojo { background: rgba(192,57,43,.15); color: var(--rojo); }
+
+/* torneo que dejará de puntuar al actualizar el ranking */
+.partido.cae-pronto { background: rgba(192,57,43,.08); border-left: 3px solid var(--rojo); }
+
+/* listado de torneos en tabla: la columna del nombre ocupa el espacio sobrante */
+table.rk th.col-head.ancho { width: 100%; }
+table.rk td .badge { vertical-align: middle; }
 
 .frame-ficha { width: 100%; height: 75vh; border: 0; border-radius: var(--radio); background: #fff; }
 
