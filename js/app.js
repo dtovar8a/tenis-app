@@ -626,7 +626,7 @@ function tabPartidos(id, seg) {
 // ===========================================================================
 // TORNEOS
 // ===========================================================================
-const estadoTor = { busca: '', soloSeguidos: false, col: {}, orden: 'start', asc: false };
+const estadoTor = { busca: '', soloSeguidos: false, soloTorneosSeg: false, col: {}, orden: 'start', asc: false };
 
 // Botón de seguir torneo (para la tabla/tarjetas del listado).
 function botonEstrellaTorneo(id) {
@@ -672,6 +672,7 @@ async function pagTorneos() {
   busca.addEventListener('input', () => { estadoTor.busca = busca.value; actualizar(); });
   barra.append(busca);
   barra.append((() => { const b = el('button', { class: 'chip' + (estadoTor.soloSeguidos ? ' activo' : ''), text: '★ Con seguidos inscritos' }); b.addEventListener('click', () => { estadoTor.soloSeguidos = !estadoTor.soloSeguidos; b.classList.toggle('activo'); actualizar(); }); return b; })());
+  barra.append((() => { const b = el('button', { class: 'chip' + (estadoTor.soloTorneosSeg ? ' activo' : ''), text: '★ Torneos que sigo' }); b.addEventListener('click', () => { estadoTor.soloTorneosSeg = !estadoTor.soloTorneosSeg; b.classList.toggle('activo'); actualizar(); }); return b; })());
   vista().append(barra);
 
   function filtrar() {
@@ -679,6 +680,7 @@ async function pagTorneos() {
     let l = torneos;
     if (q) l = l.filter(t => (t.title || '').toLowerCase().includes(q) || (t.siglas || '').toLowerCase().includes(q) || (t.provincia || '').toLowerCase().includes(q));
     if (estadoTor.soloSeguidos) l = l.filter(t => (indice[t.id]?.seguidos || []).some(id => seguidosSet.has(Number(id))));
+    if (estadoTor.soloTorneosSeg) l = l.filter(t => D.sigueTorneo(t.id));
     for (const c of COLS_TOR) {
       const f = (estadoTor.col[c.k] || '').trim().toLowerCase();
       if (f) l = l.filter(t => String(c.get(t)).toLowerCase().includes(f));
