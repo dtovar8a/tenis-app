@@ -1,0 +1,129 @@
+// Capa de datos: carga los ficheros del repo (vía github.js) y cachea el ranking
+// (que es grande) en IndexedDB para no volver a descargarlo si no ha cambiado.
+
+import * as gh from './github.js';
+
+// --- caché mínima en IndexedDB ---------------------------------------------
+
+const DB = 'tenis-cache';
+const STORE = 'kv';
+
+function abrirDB() {
+  return new Promise((ok, err) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => err(req.error);
+  });
+}
+async function cacheGet(clave) {
+  const db = await abrirDB();
+  return new Promise((ok, err) => {
+    const r = db.transaction(STORE).objectStore(STORE).get(clave);
+    r.onsuccess = () => ok(r.result); r.onerror = () => err(r.error);
+  });
+}
+async function cacheSet(clave, valor) {
+  const db = await abrirDB();
+  return new Promise((ok, err) => {
+    const r = db.transaction(STORE, 'readwrite').objectStore(STORE).put(valor, clave);
+    r.onsuccess = () => ok(); r.onerror = () => err(r.error);
+  });
+}
+
+// --- estado en memoria ------------------------------------------------------
+
+export const estado = {
+  meta: null,
+  ranking: null,     // { id_ranking, descripcion, fecha, cols, rows }
+  jugadores: null,   // Map id -> objeto jugador (desde el ranking, deserializado)
+  config: null,      // config.json (seguidos, categorías, torneos seguidos)
+  torneos: null,
+};
+
+// Convierte las filas compactas del ranking (arrays) en objetos.
+function expandirRanking(r) {
+  const idx = Object.fromEntries(r.cols.map((c, i) => [c, i]));
+  const jugadores = r.rows.map(fila => {
+    const o = {};
+    for (const c of r.cols) o[c] = fila[idx[c]];
+    o.nombre_completo = `${o.apellidos}, ${o.nombre}`;
+    return o;
+  });
+  return jugadores;
+}
+
+export async function cargarTodo() {
+  estado.meta = await gh.comprobar();
+  estado.config = (await gh.leerJson('config.json', { cache: 'no-store' })) || {
+    categorias: ['Sub-10', 'Alevín Sub-12'], seguidos: [], torneos_seguidos: [],
+  };
+  await cargarRanking();
+  return estado;
+}
+
+// Descarga el ranking solo si cambió (clave = id+fecha del ranking en meta).
+export async function cargarRanking() {
+  const sello = `${estado.meta?.ranking?.id_ranking}-${estado.meta?.ranking?.fecha}`;
+  const cacheado = await cacheGet('ranking');
+  if (cacheado && cacheado.sello === sello) {
+    estado.ranking = cacheado.datos;
+  } else {
+    const r = await gh.leerJson('data/ranking.json', { cache: 'no-store' });
+    estado.ranking = r;
+    await cacheSet('ranking', { sello, datos: r }).catch(() => {});
+  }
+  const jugadores = expandirRanking(estado.ranking);
+  estado.lista = jugadores;
+  estado.jugadores = new Map(jugadores.map(j => [j.id_jugador, j]));
+  return estado.ranking;
+}
+
+export async function cargarTorneos() {
+  if (!estado.torneos) estado.torneos = (await gh.leerJson('data/torneos.json', { cache: 'no-store' })) || [];
+  return estado.torneos;
+}
+
+export async function cargarSeguido(idJugador) {
+  return gh.leerJson(`data/seguidos/${idJugador}.json`, { cache: 'no-store' });
+}
+
+export async function cargarInscritos(idCampeonato) {
+  return gh.leerJson(`data/inscritos/${idCampeonato}.json`, { cache: 'no-store' });
+}
+
+// --- seguir / dejar de seguir (escriben config.json) -----------------------
+
+async function guardarConfig(mensaje) {
+  await gh.escribirFichero('config.json', JSON.stringify(estado.config, null, 2), mensaje);
+}
+
+export function sigue(idJugador) {
+  return (estado.config?.seguidos || []).map(Number).includes(Number(idJugador));
+}
+export function sigueTorneo(idCampeonato) {
+  return (estado.config?.torneos_seguidos || []).map(Number).includes(Number(idCampeonato));
+}
+
+export async function alternarSeguido(idJugador) {
+  const id = Number(idJugador);
+  const s = new Set((estado.config.seguidos || []).map(Number));
+  s.has(id) ? s.delete(id) : s.add(id);
+  estado.config.seguidos = [...s];
+  await guardarConfig(`Seguir/dejar jugador ${id}`);
+  return s.has(id);
+}
+
+export async function alternarTorneoSeguido(idCampeonato) {
+  const id = Number(idCampeonato);
+  const s = new Set((estado.config.torneos_seguidos || []).map(Number));
+  s.has(id) ? s.delete(id) : s.add(id);
+  estado.config.torneos_seguidos = [...s];
+  await guardarConfig(`Seguir/dejar torneo ${id}`);
+  return s.has(id);
+}
+
+export async function guardarCategorias(categorias) {
+  estado.config.categorias = categorias;
+  await guardarConfig('Cambia categorías');
+}
