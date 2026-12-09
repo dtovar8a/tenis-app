@@ -2,7 +2,7 @@
 // arranque como una app y funcione sin conexión. Los datos (API de GitHub) NO se
 // cachean aquí: necesitan el token y deben ir siempre frescos.
 
-const CACHE = 'tenis-app-v1';
+const CACHE = 'tenis-app-v2';
 const SHELL = [
   './', './index.html', './css/estilos.css',
   './js/app.js', './js/github.js', './js/datos.js',
@@ -21,11 +21,13 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   // Solo gestionamos los ficheros propios (mismo origen). Todo lo demás (GitHub, iSquad) va directo a la red.
   if (url.origin !== location.origin || e.request.method !== 'GET') return;
+  // Red primero: así cualquier actualización de la app se ve al recargar. Si no hay
+  // conexión, se usa la copia cacheada (modo app sin conexión).
   e.respondWith(
-    caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+    fetch(e.request).then(res => {
       const copia = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copia)).catch(() => {});
       return res;
-    }).catch(() => hit))
+    }).catch(() => caches.match(e.request))
   );
 });

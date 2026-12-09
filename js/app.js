@@ -60,6 +60,7 @@ async function enrutar() {
 
   const sec = partes[0] || 'ranking';
   pintarNav(['jugador'].includes(sec) ? 'ranking' : ['torneo'].includes(sec) ? 'torneos' : sec);
+  vista().classList.toggle('ancho-completo', sec === 'ranking'); // el listado usa todo el ancho
   try {
     if (sec === 'ranking') return pagRanking();
     if (sec === 'jugador') return pagJugador(Number(partes[1]));
@@ -112,7 +113,30 @@ function pantallaConectar(error) {
 // ===========================================================================
 // RANKING
 // ===========================================================================
-const estadoRk = { busca: '', soloSeguidos: false, misCategorias: false, cat: '', edad: '', fed: '', limite: 100, orden: 'posicion', asc: true };
+const estadoRk = { busca: '', soloSeguidos: false, misCategorias: false, cat: '', fed: '', col: {}, limite: 100, orden: 'posicion', asc: true };
+
+// Columnas de la tabla (escritorio). disp: cómo se muestra; num: filtro numérico con operadores.
+const COLS_TABLA = [
+  { k: 'posicion', t: 'Pos.', num: true, cls: 'num' },
+  { k: 'nombre_completo', t: 'Jugador' },
+  { k: 'nombre_club', t: 'Club', disp: v => v || '—' },
+  { k: 'edad', t: 'Edad' },
+  { k: 'nombre_territorial', t: 'Federación', disp: v => (v || '').replace('FEDERACION ', 'Fed. ') },
+  { k: 'puntos', t: 'Puntos', num: true, cls: 'num', disp: v => num(v) },
+];
+
+function coincideCol(valor, filtro, num) {
+  if (num) {
+    const m = String(filtro).match(/^\s*(>=|<=|>|<|=)?\s*(\d+(?:[.,]\d+)?)\s*$/);
+    if (m) {
+      const op = m[1] || '=', n = parseFloat(m[2].replace(',', '.')), v = Number(valor);
+      if (op === '>=') return v >= n; if (op === '<=') return v <= n;
+      if (op === '>') return v > n; if (op === '<') return v < n; return v === n;
+    }
+    return String(valor).includes(filtro.trim());
+  }
+  return String(valor ?? '').toLowerCase().includes(filtro.toLowerCase());
+}
 
 function categoriasNorm() {
   return (D.estado.config?.categorias || []).map(c => c.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
@@ -131,6 +155,11 @@ function filtrarRanking() {
   if (estadoRk.cat) l = l.filter(j => (j.edad || '') === estadoRk.cat);
   if (estadoRk.fed) l = l.filter(j => (j.nombre_territorial || '') === estadoRk.fed);
   if (q) l = l.filter(j => j.nombre_completo.toLowerCase().includes(q) || String(j.licencia).includes(q) || (j.nombre_club || '').toLowerCase().includes(q));
+  // filtros por columna (escritorio)
+  for (const c of COLS_TABLA) {
+    const f = (estadoRk.col[c.k] || '').trim();
+    if (f) l = l.filter(j => coincideCol(j[c.k], f, c.num));
+  }
   const dir = estadoRk.asc ? 1 : -1;
   l = [...l].sort((a, b) => {
     const va = a[estadoRk.orden], vb = b[estadoRk.orden];
@@ -143,50 +172,71 @@ function filtrarRanking() {
 function pagRanking() {
   limpiar(vista());
   const r = D.estado.ranking;
+  const esEscritorio = window.matchMedia('(min-width: 820px)').matches;
   vista().append(el('div', { class: 'cabecera-pag' }, [
     el('h1', { text: 'Ranking', style: 'margin:0' }),
     el('span', { class: 'sub', text: `${r.descripcion} · ${r.fecha}` }),
   ]));
 
-  // filtros
+  // controles globales (sobre la tabla, no pegajosos)
   const barra = el('div', { class: 'barra-filtros' });
   const busca = el('input', { type: 'search', class: 'busca', placeholder: 'Buscar por nombre, licencia o club…', value: estadoRk.busca });
-  busca.addEventListener('input', () => { estadoRk.busca = busca.value; estadoRk.limite = 100; render(); });
+  busca.addEventListener('input', () => { estadoRk.busca = busca.value; estadoRk.limite = 100; actualizar(); });
   barra.append(busca);
-  const chip = (txt, activo, on) => el('button', { class: 'chip' + (activo ? ' activo' : ''), text: txt, onclick: on });
-  barra.append(chip('★ Seguidos', estadoRk.soloSeguidos, () => { estadoRk.soloSeguidos = !estadoRk.soloSeguidos; estadoRk.limite = 100; render(); }));
-  barra.append(chip('Mis categorías', estadoRk.misCategorias, () => { estadoRk.misCategorias = !estadoRk.misCategorias; estadoRk.limite = 100; render(); }));
+  const chip = (txt, activo, on) => { const b = el('button', { class: 'chip' + (activo ? ' activo' : ''), text: txt }); b.addEventListener('click', () => { b.classList.toggle('activo'); on(); }); return b; };
+  barra.append(chip('★ Seguidos', estadoRk.soloSeguidos, () => { estadoRk.soloSeguidos = !estadoRk.soloSeguidos; estadoRk.limite = 100; actualizar(); }));
+  barra.append(chip('Mis categorías', estadoRk.misCategorias, () => { estadoRk.misCategorias = !estadoRk.misCategorias; estadoRk.limite = 100; actualizar(); }));
   vista().append(barra);
 
-  // filtros select (edad y federación)
-  const edades = [...new Set(D.estado.lista.map(j => j.edad).filter(Boolean))].sort();
-  const feds = [...new Set(D.estado.lista.map(j => j.nombre_territorial).filter(Boolean))].sort();
-  const barra2 = el('div', { class: 'barra-filtros' });
-  const selEdad = el('select'); selEdad.append(el('option', { value: '', text: 'Todas las edades' }));
-  edades.forEach(e => selEdad.append(el('option', { value: e, text: e, selected: estadoRk.cat === e })));
-  selEdad.addEventListener('change', () => { estadoRk.cat = selEdad.value; estadoRk.limite = 100; render(); });
-  const selFed = el('select', { style: 'flex:1 1 220px' }); selFed.append(el('option', { value: '', text: 'Todas las federaciones' }));
-  feds.forEach(f => selFed.append(el('option', { value: f, text: f.replace('FEDERACION ', 'Fed. '), selected: estadoRk.fed === f })));
-  selFed.addEventListener('change', () => { estadoRk.fed = selFed.value; estadoRk.limite = 100; render(); });
-  barra2.append(el('div', { style: 'flex:0 0 auto' }, selEdad), selFed);
-  vista().append(barra2);
+  // En móvil (tarjetas) no hay filtros por columna: ofrecemos edad y federación como selectores.
+  if (!esEscritorio) {
+    const edades = [...new Set(D.estado.lista.map(j => j.edad).filter(Boolean))].sort();
+    const feds = [...new Set(D.estado.lista.map(j => j.nombre_territorial).filter(Boolean))].sort();
+    const barra2 = el('div', { class: 'barra-filtros' });
+    const selEdad = el('select'); selEdad.append(el('option', { value: '', text: 'Todas las edades' }));
+    edades.forEach(e => selEdad.append(el('option', { value: e, text: e, selected: estadoRk.cat === e })));
+    selEdad.addEventListener('change', () => { estadoRk.cat = selEdad.value; estadoRk.limite = 100; actualizar(); });
+    const selFed = el('select', { style: 'flex:1 1 220px' }); selFed.append(el('option', { value: '', text: 'Todas las federaciones' }));
+    feds.forEach(f => selFed.append(el('option', { value: f, text: f.replace('FEDERACION ', 'Fed. '), selected: estadoRk.fed === f })));
+    selFed.addEventListener('change', () => { estadoRk.fed = selFed.value; estadoRk.limite = 100; actualizar(); });
+    barra2.append(el('div', { style: 'flex:0 0 auto' }, selEdad), selFed);
+    vista().append(barra2);
+  }
 
-  const cont = el('div');
-  vista().append(cont);
+  const cont = el('div'); vista().append(cont);
+  const contador = el('p', { class: 'silencio', style: 'margin:.3rem 0 .6rem' });
+  const footer = el('div');
+  let cuerpo; // tbody (escritorio) o contenedor de tarjetas (móvil)
 
-  function render() {
+  if (esEscritorio) {
+    const { env, tabla, tbody, headerThs, filtroThs } = cabeceraTabla(actualizar);
+    cuerpo = tbody;
+    cont.append(contador, env, footer);
+    // Alturas exactas para que cabeceras y filtros queden fijos bajo la barra superior.
+    requestAnimationFrame(() => {
+      const barraH = document.querySelector('.barra-sup').offsetHeight;
+      const hRow = tabla.tHead.rows[0].offsetHeight;
+      headerThs.forEach(th => (th.style.top = barraH + 'px'));
+      filtroThs.forEach(th => (th.style.top = (barraH + hRow) + 'px'));
+    });
+  } else {
+    cuerpo = el('div', { class: 'tarjeta' });
+    cont.append(contador, cuerpo, footer);
+  }
+
+  function actualizar() {
     const lista = filtrarRanking();
-    limpiar(cont);
-    cont.append(el('p', { class: 'silencio', style: 'margin:.3rem 0 .6rem', text: `${num(lista.length)} jugadores` }));
-    const esEscritorio = window.matchMedia('(min-width: 820px)').matches;
+    contador.textContent = `${num(lista.length)} jugadores`;
     const slice = lista.slice(0, estadoRk.limite);
-    cont.append(esEscritorio ? tablaRanking(slice) : tarjetasRanking(slice));
+    limpiar(cuerpo);
+    for (const j of slice) cuerpo.append(esEscritorio ? filaTabla(j) : filaTarjeta(j));
+    limpiar(footer);
     if (lista.length > estadoRk.limite) {
-      cont.append(el('button', { class: 'btn', style: 'margin:1rem auto; display:block', text: `Cargar más (${num(lista.length - estadoRk.limite)} restantes)`,
-        onclick: () => { estadoRk.limite += 200; render(); } }));
+      footer.append(el('button', { class: 'btn', style: 'margin:1rem auto; display:block', text: `Cargar más (${num(lista.length - estadoRk.limite)} restantes)`,
+        onclick: () => { estadoRk.limite += 200; actualizar(); } }));
     }
   }
-  render();
+  actualizar();
 }
 
 function botonEstrella(id) {
@@ -201,50 +251,57 @@ function botonEstrella(id) {
   return b;
 }
 
-function tarjetasRanking(lista) {
-  const cont = el('div', { class: 'tarjeta' });
-  for (const j of lista) {
-    const fila = el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/jugador/${j.id_jugador}`) }, [
-      el('div', { class: 'pos', text: j.posicion }),
-      el('div', { class: 'jug-info' }, [
-        el('div', { class: 'jug-nom', text: j.nombre_completo }),
-        el('div', { class: 'jug-meta', text: `${j.nombre_club || '—'} · ${j.edad || ''}` }),
-      ]),
-      el('div', { class: 'pts', text: num(j.puntos) }),
-      botonEstrella(j.id_jugador),
-    ]);
-    cont.append(fila);
-  }
-  return cont;
+function filaTarjeta(j) {
+  return el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/jugador/${j.id_jugador}`) }, [
+    el('div', { class: 'pos', text: j.posicion }),
+    el('div', { class: 'jug-info' }, [
+      el('div', { class: 'jug-nom', text: j.nombre_completo }),
+      el('div', { class: 'jug-meta', text: `${j.nombre_club || '—'} · ${j.edad || ''}` }),
+    ]),
+    el('div', { class: 'pts', text: num(j.puntos) }),
+    botonEstrella(j.id_jugador),
+  ]);
 }
 
-function tablaRanking(lista) {
-  const cols = [
-    ['posicion', 'Pos.', true], ['nombre_completo', 'Jugador', false], ['nombre_club', 'Club', false],
-    ['edad', 'Edad', false], ['nombre_territorial', 'Federación', false], ['puntos', 'Puntos', true],
-  ];
-  const thead = el('tr');
-  for (const [k, t] of cols) {
-    const th = el('th', { text: t + (estadoRk.orden === k ? (estadoRk.asc ? ' ▲' : ' ▼') : '') });
-    th.addEventListener('click', () => { if (estadoRk.orden === k) estadoRk.asc = !estadoRk.asc; else { estadoRk.orden = k; estadoRk.asc = true; } location.hash === '#/ranking' && pagRanking(); });
-    thead.append(th);
+function filaTabla(j) {
+  const tr = el('tr', { onclick: () => (location.hash = `#/jugador/${j.id_jugador}`) });
+  for (const c of COLS_TABLA) {
+    const v = c.disp ? c.disp(j[c.k]) : (j[c.k] ?? '');
+    tr.append(el('td', { class: c.cls || '', text: String(v) }));
   }
-  thead.append(el('th', { text: '' }));
+  const tdEstrella = el('td'); tdEstrella.append(botonEstrella(j.id_jugador)); tr.append(tdEstrella);
+  return tr;
+}
+
+// Cabecera de la tabla: fila de títulos (ordenables) + fila de filtros por columna.
+// refrescar() vuelve a pintar solo el cuerpo (conserva el foco en los filtros).
+function cabeceraTabla(refrescar) {
+  const headerThs = [], filtroThs = [];
+  const trHead = el('tr'), trFiltro = el('tr');
+  const flecha = k => (estadoRk.orden === k ? (estadoRk.asc ? ' ▲' : ' ▼') : '');
+  for (const c of COLS_TABLA) {
+    const th = el('th', { class: 'col-head', text: c.t + flecha(c.k) });
+    th.addEventListener('click', () => {
+      if (estadoRk.orden === c.k) estadoRk.asc = !estadoRk.asc; else { estadoRk.orden = c.k; estadoRk.asc = true; }
+      [...trHead.children].forEach((h, i) => { if (COLS_TABLA[i]) h.textContent = COLS_TABLA[i].t + flecha(COLS_TABLA[i].k); });
+      refrescar();
+    });
+    headerThs.push(th); trHead.append(th);
+
+    const thf = el('th', { class: 'col-filtro' });
+    const inp = el('input', { class: 'f-col', type: 'text', placeholder: c.num ? 'ej. >100' : 'filtrar…', value: estadoRk.col[c.k] || '' });
+    inp.addEventListener('click', e => e.stopPropagation());
+    inp.addEventListener('input', () => { estadoRk.col[c.k] = inp.value; estadoRk.limite = 100; refrescar(); });
+    filtroThs.push(thf); thf.append(inp); trFiltro.append(thf);
+  }
+  // columna de la estrella (sin orden ni filtro)
+  const thS = el('th', { class: 'col-head', text: '' }); headerThs.push(thS); trHead.append(thS);
+  const thSf = el('th', { class: 'col-filtro' }); filtroThs.push(thSf); trFiltro.append(thSf);
+
   const tbody = el('tbody');
-  for (const j of lista) {
-    const tr = el('tr', { onclick: () => (location.hash = `#/jugador/${j.id_jugador}`) }, [
-      el('td', { class: 'num', text: j.posicion }),
-      el('td', { text: j.nombre_completo }),
-      el('td', { text: j.nombre_club || '—' }),
-      el('td', { text: j.edad || '' }),
-      el('td', { text: (j.nombre_territorial || '').replace('FEDERACION ', 'Fed. ') }),
-      el('td', { class: 'num', text: num(j.puntos) }),
-    ]);
-    const tdEstrella = el('td'); tdEstrella.append(botonEstrella(j.id_jugador)); tr.append(tdEstrella);
-    tbody.append(tr);
-  }
-  const tabla = el('table', { class: 'rk' }, [el('thead', {}, thead), tbody]);
-  return el('div', { class: 'tabla-env tarjeta' }, tabla);
+  const tabla = el('table', { class: 'rk' }, [el('thead', {}, [trHead, trFiltro]), tbody]);
+  const env = el('div', { class: 'tarjeta tabla-rk' }, tabla);
+  return { env, tabla, tbody, headerThs, filtroThs };
 }
 
 // ===========================================================================
@@ -620,7 +677,7 @@ async function pagConfig() {
 $('#btn-recargar').addEventListener('click', async () => {
   iniciado = false; D.estado.torneos = null; D.estado.indice = null;
   cargando('Recargando…');
-  try { await D.cargarTodo(); iniciado = true; enrutar(); toast('Datos recargados.'); }
+  try { await D.limpiarCache(); await D.cargarTodo(); iniciado = true; enrutar(); toast('Datos recargados.'); }
   catch (e) { toast('Error: ' + e.message); }
 });
 window.addEventListener('hashchange', enrutar);

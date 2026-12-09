@@ -56,9 +56,11 @@ export async function leerJson(ruta, opts) {
 }
 
 // Obtiene el sha (blob) actual de un fichero, necesario para sobrescribirlo.
+// Sin caché: si el navegador reutiliza una respuesta vieja, el sha estaría caducado
+// y GitHub rechazaría la escritura con un 409.
 async function shaDe(ruta) {
-  const url = `${apiBase()}/contents/${ruta}?ref=${encodeURIComponent(conexion.rama)}`;
-  const res = await fetch(url, { headers: cabeceras({ 'Accept': 'application/vnd.github.object' }) });
+  const url = `${apiBase()}/contents/${ruta}?ref=${encodeURIComponent(conexion.rama)}&t=${Date.now()}`;
+  const res = await fetch(url, { headers: cabeceras({ 'Accept': 'application/vnd.github.object' }), cache: 'no-store' });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`GitHub ${res.status} al consultar ${ruta}`);
   const j = await res.json();
@@ -70,22 +72,26 @@ function base64Utf8(str) {
 }
 
 // Escribe (crea o actualiza) un fichero de texto en el repo.
+// Si GitHub responde 409 (el sha quedó obsoleto porque el fichero cambió entre medias),
+// reintenta una vez con el sha fresco.
 export async function escribirFichero(ruta, texto, mensaje) {
-  const sha = await shaDe(ruta);
   const url = `${apiBase()}/contents/${ruta}`;
-  const cuerpo = {
-    message: mensaje || `Actualiza ${ruta}`,
-    content: base64Utf8(texto),
-    branch: conexion.rama,
-  };
-  if (sha) cuerpo.sha = sha;
-  const res = await fetch(url, {
-    method: 'PUT',
-    headers: cabeceras({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(cuerpo),
-  });
-  if (!res.ok) throw new Error(`GitHub ${res.status} al escribir ${ruta}: ${(await res.text()).slice(0, 160)}`);
-  return res.json();
+  let ultimoError = '';
+  for (let intento = 0; intento < 3; intento++) {
+    const sha = await shaDe(ruta);
+    const cuerpo = { message: mensaje || `Actualiza ${ruta}`, content: base64Utf8(texto), branch: conexion.rama };
+    if (sha) cuerpo.sha = sha;
+    const res = await fetch(url, {
+      method: 'PUT',
+      headers: cabeceras({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(cuerpo),
+    });
+    if (res.ok) return res.json();
+    ultimoError = `GitHub ${res.status}: ${(await res.text()).slice(0, 160)}`;
+    if (res.status !== 409) break; // solo tiene sentido reintentar el conflicto de sha
+    await new Promise(r => setTimeout(r, 300));
+  }
+  throw new Error(`No se pudo guardar ${ruta}. ${ultimoError}`);
 }
 
 // Lanza el flujo de descarga (workflow_dispatch). Requiere permiso de Actions.

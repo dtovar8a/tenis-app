@@ -30,6 +30,12 @@ async function cacheSet(clave, valor) {
     r.onsuccess = () => ok(); r.onerror = () => err(r.error);
   });
 }
+export async function limpiarCache() {
+  try {
+    const db = await abrirDB();
+    await new Promise((ok, err) => { const r = db.transaction(STORE, 'readwrite').objectStore(STORE).clear(); r.onsuccess = () => ok(); r.onerror = () => err(r.error); });
+  } catch { /* sin caché que limpiar */ }
+}
 
 // --- estado en memoria ------------------------------------------------------
 
@@ -66,10 +72,12 @@ export async function cargarTodo() {
 export async function cargarRanking() {
   const sello = `${estado.meta?.ranking?.id_ranking}-${estado.meta?.ranking?.fecha}`;
   const cacheado = await cacheGet('ranking');
-  if (cacheado && cacheado.sello === sello) {
+  const valido = c => c && c.sello === sello && c.datos && Array.isArray(c.datos.rows) && c.datos.rows.length > 0;
+  if (valido(cacheado)) {
     estado.ranking = cacheado.datos;
   } else {
     const r = await gh.leerJson('data/ranking.json', { cache: 'no-store' });
+    if (!r || !Array.isArray(r.rows) || !r.rows.length) throw new Error('El fichero del ranking llegó vacío o incompleto. Pulsa ⟳ para reintentar.');
     estado.ranking = r;
     await cacheSet('ranking', { sello, datos: r }).catch(() => {});
   }

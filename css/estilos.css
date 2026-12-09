@@ -106,12 +106,19 @@ label { display: block; font-size: .82rem; color: var(--suave); margin: .7rem 0 
 .estrella.on { color: var(--amarillo); }
 
 /* tabla (escritorio) */
-.tabla-env { overflow-x: auto; }
-table.rk { width: 100%; border-collapse: collapse; font-size: .9rem; }
-table.rk th, table.rk td { padding: .5rem .6rem; text-align: left; border-bottom: 1px solid var(--borde); white-space: nowrap; }
-table.rk th { position: sticky; top: 56px; background: var(--tarjeta); cursor: pointer; font-size: .8rem; color: var(--suave); }
+.vista.ancho-completo { max-width: none; } /* el ranking aprovecha todo el ancho */
+.tabla-rk { padding: 0; overflow: visible; } /* sin scroll propio: el sticky se fija al viewport */
+table.rk { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .9rem; }
+table.rk th, table.rk td { padding: .5rem .7rem; text-align: left; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+table.rk thead th { position: sticky; background: var(--tarjeta); }
+table.rk th.col-head { top: 56px; z-index: 6; cursor: pointer; font-size: .8rem; color: var(--suave); user-select: none; border-bottom: 0; }
+table.rk th.col-head:hover { color: var(--verde-claro); }
+table.rk th.col-filtro { top: 92px; z-index: 5; padding: 0 .5rem .45rem; }
+.f-col { width: 100%; box-sizing: border-box; padding: .3rem .45rem; font-size: .8rem; border: 1px solid var(--borde); border-radius: 7px; background: var(--fondo); color: var(--texto); font-weight: 400; }
+.f-col:focus { outline: none; border-color: var(--verde-claro); }
 table.rk tbody tr:hover { background: rgba(22,163,122,.06); cursor: pointer; }
 table.rk td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.rk tbody tr:first-child td { border-top: 1px solid var(--borde); }
 
 /* pestañas */
 .pestanas { display: flex; gap: .3rem; border-bottom: 1px solid var(--borde); margin: .8rem 0; }
