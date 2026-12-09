@@ -257,6 +257,8 @@ async function pagJugador(id) {
   const datos = base || seg?.base;
   if (!datos) { limpiar(vista()); vista().append(el('div', { class: 'aviso', text: 'Jugador no encontrado en el ranking actual.' })); return; }
 
+  const preinscrito = await D.torneosInscrito(id).catch(() => []);
+
   limpiar(vista());
   vista().append(el('a', { href: '#/ranking', class: 'btn btn-peq', text: '← Ranking' }));
 
@@ -289,7 +291,7 @@ async function pagJugador(id) {
   function pintarTab() {
     [...pestanas.children].forEach((b, i) => b.className = tabs[i][0] === activa ? 'activo' : '');
     limpiar(panel);
-    if (activa === 'resumen') panel.append(tabResumen(datos, seg));
+    if (activa === 'resumen') panel.append(tabResumen(datos, seg, preinscrito));
     if (activa === 'ficha') panel.append(tabFicha(id));
     if (activa === 'partidos') panel.append(tabPartidos(id, seg));
   }
@@ -310,8 +312,23 @@ function botonSeguirGrande(id) {
   return b;
 }
 
-function tabResumen(datos, seg) {
+function tabResumen(datos, seg, preinscrito = []) {
   const c = el('div');
+  // torneos en los que está preinscrito (de los datos descargados)
+  if (preinscrito.length) {
+    c.append(el('h2', { text: `Preinscrito en (${preinscrito.length})` }));
+    const cont = el('div', { class: 'tarjeta' });
+    preinscrito.forEach(t => cont.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
+      el('div', { class: 'jug-info' }, [
+        el('div', { class: 'jug-nom', text: t.title }),
+        el('div', { class: 'jug-meta', text: `${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)}${t.siglas ? ' · ' + t.siglas : ''}` }),
+      ]),
+      el('span', { class: 'silencio', text: '›' }),
+    ])));
+    c.append(cont);
+  } else if (D.sigue(datos.id_jugador)) {
+    c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: 'No aparece inscrito en ningún torneo de los descargados (Comunidad Valenciana y torneos seguidos, en tus categorías).' }));
+  }
   // torneos que computan (de la ficha) si está seguido
   if (seg?.ficha?.length) {
     const comp = seg.ficha.filter(t => t.es_computable);

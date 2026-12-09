@@ -84,6 +84,21 @@ export async function cargarTorneos() {
   return estado.torneos;
 }
 
+export async function cargarIndice() {
+  if (!estado.indice) estado.indice = (await gh.leerJson('data/indice_inscritos.json').catch(() => null)) || {};
+  return estado.indice;
+}
+
+// Torneos (de los datos descargados) en los que un jugador aparece inscrito.
+export async function torneosInscrito(idJugador) {
+  const [indice, torneos] = [await cargarIndice(), await cargarTorneos()];
+  const porId = new Map(torneos.map(t => [t.id, t]));
+  return Object.entries(indice)
+    .filter(([, info]) => (info.seguidos || []).map(Number).includes(Number(idJugador)))
+    .map(([cid]) => porId.get(Number(cid)) || { id: Number(cid), title: `Torneo ${cid}` })
+    .sort((a, b) => (a.start < b.start ? 1 : -1));
+}
+
 export async function cargarSeguido(idJugador) {
   return gh.leerJson(`data/seguidos/${idJugador}.json`, { cache: 'no-store' });
 }
