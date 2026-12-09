@@ -515,6 +515,13 @@ function normNom(s) { return String(s || '').toUpperCase().normalize('NFD').repl
 // La ficha codifica la ronda como nº de partidos de esa ronda (solo en eliminatoria).
 const ETIQ_RONDA = { 1: 'Final', 2: 'Semifinal', 4: 'Cuartos', 8: 'Octavos', 16: '1/16', 32: '1/32', 64: '1/64', 128: '1/128' };
 
+// Nombre de jugador como enlace a su ficha (o texto si no hay id).
+function enlaceJug(nombre, pid) {
+  const nm = nombre || '—';
+  if (Number(pid) > 0) return el('span', { class: 'enlace-jug', title: 'Ver su ficha', text: nm, onclick: (ev) => { ev.stopPropagation(); location.hash = `#/jugador/${pid}`; } });
+  return document.createTextNode(nm);
+}
+
 function tabPartidos(id, seg) {
   const c = el('div');
   if (!seg) {
@@ -580,43 +587,64 @@ function tabPartidos(id, seg) {
     g.rondas = g.rondas.map(r => (r == null ? null : (ETIQ_RONDA[r] || null)));
   }
 
+  // ¿El jugador está en el lado local? En dobles su id está en uno de los 4 slots.
+  const esLocal = p => (p.dobles && p.dob)
+    ? (p.dob.l.some(x => Number(x[0]) === id) || !p.dob.v.some(x => Number(x[0]) === id))
+    : (p.id_local === id);
+
   let gTot = 0, pTot = 0;
-  partidos.forEach(p => { if (!p.ganador) return; (p.ganador === (p.id_local === id ? 'local' : 'visitante')) ? gTot++ : pTot++; });
+  partidos.forEach(p => { if (!p.ganador) return; (p.ganador === (esLocal(p) ? 'local' : 'visitante')) ? gTot++ : pTot++; });
   c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: `${partidos.length} partidos · ${gTot} ganados / ${pTot} perdidos` }));
 
   for (const g of arr) {
+    const esDobles = g.ps.some(p => p.dobles);
     const cont = el('div', { class: 'tarjeta bloque-torneo' });
     const f0 = (g.ps[0].fecha || '').slice(0, 10), f1 = (g.ps.at(-1).fecha || '').slice(0, 10);
     cont.append(el('div', { class: 'cab' }, [
-      el('span', {}, [g.nombre, g.cat ? el('span', { class: 'badge verde', style: 'margin-left:.5rem', text: g.cat }) : '']),
+      el('span', {}, [g.nombre,
+        g.cat ? el('span', { class: 'badge verde', style: 'margin-left:.5rem', text: g.cat }) : '',
+        esDobles ? el('span', { class: 'badge azul', style: 'margin-left:.4rem', text: 'Dobles' }) : '']),
       el('span', { class: 'silencio', text: f0 === f1 ? f0 : `${f0} – ${f1}` }),
     ]));
 
     const tbody = el('tbody');
     g.ps.forEach((p, i) => {
-      const yl = p.id_local === id;
-      const rival = yl ? p.visitante : p.local;
-      const rid = Number(yl ? p.id_visitante : p.id_local) || 0; // id del rival para navegar a su ficha
-      const gano = p.ganador && p.ganador === (yl ? 'local' : 'visitante');
+      const local = esLocal(p);
+      const gano = p.ganador && p.ganador === (local ? 'local' : 'visitante');
       const perdio = p.ganador && !gano;
       const detalle = (p.sets || []).map(s => {
-        const a = yl ? s[0] : s[1], b = yl ? s[1] : s[0];
-        return s.length > 2 ? `${a}-${b}(${yl ? s[2] : s[3]})` : `${a}-${b}`;
+        const a = local ? s[0] : s[1], b = local ? s[1] : s[0];
+        return s.length > 2 ? `${a}-${b}(${local ? s[2] : s[3]})` : `${a}-${b}`;
       }).join(' ');
       const res = detalle || (p.mostrar_resultado == 1 ? '' : (p.estado || '—'));
       const ronda = g.rondas[i] || p.ronda || ''; // ronda real si se pudo cruzar; si no, la jornada
-      tbody.append(el('tr', { class: gano ? 'fila-gano' : perdio ? 'fila-perdio' : '' }, [
+
+      const celdas = [
         el('td', { class: 'col-fecha', text: (p.fecha || '').slice(0, 10) }),
         el('td', { class: 'col-ronda', text: ronda, title: g.rondas[i] ? (p.ronda || '') : '' }),
-        rid ? el('td', { class: 'col-rival enlace', text: rival, title: 'Ver su ficha', onclick: (ev) => { ev.stopPropagation(); location.hash = `#/jugador/${rid}`; } })
-            : el('td', { class: 'col-rival', text: rival }),
-        el('td', { class: 'col-res', text: res }),
-        el('td', { class: 'col-gp', text: gano ? 'G' : perdio ? 'P' : '' }),
-      ]));
+      ];
+      if (esDobles && p.dob) {
+        const mi = local ? p.dob.l : p.dob.v, otro = local ? p.dob.v : p.dob.l;
+        const comp = mi.find(x => Number(x[0]) !== id) || mi[0] || [0, '—'];
+        const tdComp = el('td', { class: 'col-rival' }, [enlaceJug(comp[1], comp[0])]);
+        const tdRiv = el('td', { class: 'col-rival' });
+        otro.forEach((x, idx) => { if (idx) tdRiv.append(document.createTextNode(' / ')); tdRiv.append(enlaceJug(x[1], x[0])); });
+        celdas.push(tdComp, tdRiv);
+      } else {
+        const rival = local ? p.visitante : p.local;
+        const rid = Number(local ? p.id_visitante : p.id_local) || 0;
+        celdas.push(rid
+          ? el('td', { class: 'col-rival enlace', text: rival, title: 'Ver su ficha', onclick: (ev) => { ev.stopPropagation(); location.hash = `#/jugador/${rid}`; } })
+          : el('td', { class: 'col-rival', text: rival }));
+      }
+      celdas.push(el('td', { class: 'col-res', text: res }), el('td', { class: 'col-gp', text: gano ? 'G' : perdio ? 'P' : '' }));
+      tbody.append(el('tr', { class: gano ? 'fila-gano' : perdio ? 'fila-perdio' : '' }, celdas));
     });
-    const thead = el('thead', {}, el('tr', {}, [
-      el('th', { text: 'Fecha' }), el('th', { text: 'Ronda' }), el('th', { text: 'Rival' }), el('th', { text: 'Resultado' }), el('th', { text: '' }),
-    ]));
+
+    const cabeceras = esDobles
+      ? ['Fecha', 'Ronda', 'Compañero', 'Rivales', 'Resultado', '']
+      : ['Fecha', 'Ronda', 'Rival', 'Resultado', ''];
+    const thead = el('thead', {}, el('tr', {}, cabeceras.map(t => el('th', { text: t }))));
     cont.append(el('div', { class: 'tabla-env' }, el('table', { class: 'partidos' }, [thead, tbody])));
     c.append(cont);
   }
