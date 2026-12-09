@@ -324,7 +324,13 @@ async function pagJugador(id) {
   const base = D.estado.jugadores.get(id);
   const seg = await D.cargarSeguido(id).catch(() => null);
   const datos = base || seg?.base;
-  if (!datos) { limpiar(vista()); vista().append(el('div', { class: 'aviso', text: 'Jugador no encontrado en el ranking actual.' })); return; }
+  if (!datos) { // no está en el ranking ni seguido: al menos su ficha oficial (iframe por id)
+    limpiar(vista());
+    vista().append(el('a', { href: '#/ranking', class: 'btn btn-peq', text: '← Ranking' }));
+    vista().append(el('div', { class: 'aviso', style: 'margin-top:.7rem', text: 'Este jugador no está en el ranking actual ni lo sigues. Su ficha oficial:' }));
+    vista().append(tabFicha(id));
+    return;
+  }
 
   const preinscrito = await D.torneosInscrito(id).catch(() => []);
 
@@ -568,6 +574,7 @@ function tabPartidos(id, seg) {
     g.ps.forEach((p, i) => {
       const yl = p.id_local === id;
       const rival = yl ? p.visitante : p.local;
+      const rid = Number(yl ? p.id_visitante : p.id_local) || 0; // id del rival para navegar a su ficha
       const gano = p.ganador && p.ganador === (yl ? 'local' : 'visitante');
       const perdio = p.ganador && !gano;
       const detalle = (p.sets || []).map(s => {
@@ -579,7 +586,8 @@ function tabPartidos(id, seg) {
       tbody.append(el('tr', { class: gano ? 'fila-gano' : perdio ? 'fila-perdio' : '' }, [
         el('td', { class: 'col-fecha', text: (p.fecha || '').slice(0, 10) }),
         el('td', { class: 'col-ronda', text: ronda, title: g.rondas[i] ? (p.ronda || '') : '' }),
-        el('td', { class: 'col-rival', text: rival }),
+        rid ? el('td', { class: 'col-rival enlace', text: rival, title: 'Ver su ficha', onclick: (ev) => { ev.stopPropagation(); location.hash = `#/jugador/${rid}`; } })
+            : el('td', { class: 'col-rival', text: rival }),
         el('td', { class: 'col-res', text: res }),
         el('td', { class: 'col-gp', text: gano ? 'G' : perdio ? 'P' : '' }),
       ]));
