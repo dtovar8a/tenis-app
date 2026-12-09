@@ -127,13 +127,16 @@ const COLS_TABLA = [
 
 function coincideCol(valor, filtro, num) {
   if (num) {
-    const m = String(filtro).match(/^\s*(>=|<=|>|<|=)?\s*(\d+(?:[.,]\d+)?)\s*$/);
-    if (m) {
-      const op = m[1] || '=', n = parseFloat(m[2].replace(',', '.')), v = Number(valor);
-      if (op === '>=') return v >= n; if (op === '<=') return v <= n;
-      if (op === '>') return v > n; if (op === '<') return v < n; return v === n;
-    }
-    return String(valor).includes(filtro.trim());
+    // Columna numérica: operador opcional (>, <, >=, <=, =) + número. Se ignoran
+    // los separadores de millar y espacios ("841.500" -> 841500). Nunca es texto.
+    const m = String(filtro).match(/^\s*(>=|<=|>|<|=)?\s*(.+?)\s*$/);
+    const op = (m && m[1]) || '=';
+    const digitos = (m ? m[2] : '').replace(/[^\d]/g, '');
+    if (digitos === '') return true; // sin número válido: no filtra esta columna
+    const n = Number(digitos), v = Number(valor);
+    if (op === '>=') return v >= n; if (op === '<=') return v <= n;
+    if (op === '>') return v > n; if (op === '<') return v < n;
+    return v === n;
   }
   return String(valor ?? '').toLowerCase().includes(filtro.toLowerCase());
 }
@@ -710,5 +713,10 @@ $('#btn-recargar').addEventListener('click', async () => {
 window.addEventListener('hashchange', enrutar);
 enrutar();
 
-// registra el service worker (modo app / sin conexión parcial)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// registra el service worker (modo app / sin conexión parcial) y, cuando se activa
+// una versión nueva, recarga automáticamente para que siempre veas lo último.
+if ('serviceWorker' in navigator) {
+  let recargando = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recargando) { recargando = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
