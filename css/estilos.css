@@ -142,6 +142,17 @@ table.rk tbody tr:first-child td { border-top: 1px solid var(--borde); }
 .gano { color: var(--verde-claro); } .perdio { color: var(--rojo); }
 .sets { font-size: .8rem; color: var(--suave); }
 
+/* tabla de partidos del jugador */
+table.partidos { width: 100%; border-collapse: collapse; font-size: .86rem; }
+table.partidos th { text-align: left; font-size: .72rem; color: var(--suave); font-weight: 600; padding: .35rem .55rem; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+table.partidos td { padding: .45rem .55rem; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+table.partidos tr:last-child td { border-bottom: 0; }
+.col-res { font-variant-numeric: tabular-nums; }
+.col-gp { font-weight: 800; text-align: center; }
+.col-rival { white-space: normal; }
+tr.fila-gano td { background: rgba(22,163,122,.12); color: var(--verde-claro); }
+tr.fila-perdio td { background: rgba(192,57,43,.12); color: var(--rojo); }
+
 .badge { display: inline-block; font-size: .7rem; padding: .12rem .45rem; border-radius: 999px; background: var(--borde); color: var(--suave); }
 .badge.verde { background: rgba(22,163,122,.15); color: var(--verde-claro); }
 .badge.azul { background: rgba(29,111,184,.15); color: var(--pista); }

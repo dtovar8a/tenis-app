@@ -412,37 +412,64 @@ function tabFicha(id) {
   return c;
 }
 
+function msFecha(f) { // "dd-mm-yyyy hh:mm" -> ms
+  const m = String(f || '').match(/(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+  return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
+}
+function rondaCorta(r) { const m = String(r || '').match(/Jornada\s*(\d+)/i); return m ? 'J' + m[1] : (r || ''); }
+
 function tabPartidos(id, seg) {
   const c = el('div');
   if (!seg) { c.append(el('div', { class: 'aviso', html: 'Síguelo para ver sus partidos. Pulsa <b>☆ Seguir</b> arriba.' })); return c; }
   const partidos = seg.partidos || [];
   if (!partidos.length) { c.append(el('p', { class: 'silencio', text: 'Sin partidos registrados.' })); return c; }
-  // agrupar por torneo manteniendo orden (ya vienen recientes primero)
+
+  // agrupar por torneo real (id_campeonato); el nombre está en p.torneo
   const grupos = new Map();
-  for (const p of partidos) { const k = p.torneo || '—'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); }
-  for (const [torneo, ps] of grupos) {
+  for (const p of partidos) {
+    const k = p.id_campeonato ?? p.torneo ?? '—';
+    if (!grupos.has(k)) grupos.set(k, { nombre: p.torneo || '—', ps: [] });
+    grupos.get(k).ps.push(p);
+  }
+  // dentro de cada torneo, por fecha ascendente; torneos, el más reciente primero
+  const arr = [...grupos.values()].map(g => {
+    g.ps.sort((a, b) => msFecha(a.fecha) - msFecha(b.fecha));
+    g.max = Math.max(...g.ps.map(x => msFecha(x.fecha)));
+    return g;
+  }).sort((a, b) => b.max - a.max);
+
+  let gTot = 0, pTot = 0;
+  partidos.forEach(p => { if (!p.ganador) return; (p.ganador === (p.id_local === id ? 'local' : 'visitante')) ? gTot++ : pTot++; });
+  c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: `${partidos.length} partidos · ${gTot} ganados / ${pTot} perdidos` }));
+
+  for (const g of arr) {
     const cont = el('div', { class: 'tarjeta bloque-torneo' });
-    cont.append(el('div', { class: 'cab' }, [el('span', { text: torneo }), el('span', { class: 'silencio', text: ps[0].categoria || '' })]));
-    for (const p of ps) {
-      const yoLocal = p.id_local === id;
-      const rival = yoLocal ? p.visitante : p.local;
-      const gano = p.ganador && (p.ganador === (yoLocal ? 'local' : 'visitante'));
+    const f0 = (g.ps[0].fecha || '').slice(0, 10), f1 = (g.ps.at(-1).fecha || '').slice(0, 10);
+    cont.append(el('div', { class: 'cab' }, [el('span', { text: g.nombre }), el('span', { class: 'silencio', text: f0 === f1 ? f0 : `${f0} – ${f1}` })]));
+
+    const tbody = el('tbody');
+    for (const p of g.ps) {
+      const yl = p.id_local === id;
+      const rival = yl ? p.visitante : p.local;
+      const gano = p.ganador && p.ganador === (yl ? 'local' : 'visitante');
       const perdio = p.ganador && !gano;
-      const marc = p.mostrar_resultado == 1
-        ? (yoLocal ? `${p.sets_local}-${p.sets_visitante}` : `${p.sets_visitante}-${p.sets_local}`)
-        : (p.estado || '');
-      const sets = (p.sets || []).map(s => {
-        const g = yoLocal ? `${s[0]}-${s[1]}` : `${s[1]}-${s[0]}`;
-        return s.length > 2 ? `${g}(${yoLocal ? s[2] : s[3]})` : g; // tie-break
-      }).join('  ');
-      cont.append(el('div', { class: 'partido' }, [
-        el('div', { class: 'vs' }, [
-          el('div', { text: `vs ${rival}` }),
-          el('div', { class: 'sets', text: `${(p.fecha || '').slice(0, 10)}${sets ? ' · ' + sets : ''}` }),
-        ]),
-        el('div', { class: 'marcador ' + (gano ? 'gano' : perdio ? 'perdio' : ''), text: marc }),
+      const detalle = (p.sets || []).map(s => {
+        const a = yl ? s[0] : s[1], b = yl ? s[1] : s[0];
+        return s.length > 2 ? `${a}-${b}(${yl ? s[2] : s[3]})` : `${a}-${b}`;
+      }).join(' ');
+      const res = detalle || (p.mostrar_resultado == 1 ? '' : (p.estado || '—'));
+      tbody.append(el('tr', { class: gano ? 'fila-gano' : perdio ? 'fila-perdio' : '' }, [
+        el('td', { class: 'col-fecha', text: (p.fecha || '').slice(0, 10) }),
+        el('td', { class: 'col-ronda', text: rondaCorta(p.ronda) }),
+        el('td', { class: 'col-rival', text: rival }),
+        el('td', { class: 'col-res', text: res }),
+        el('td', { class: 'col-gp', text: gano ? 'G' : perdio ? 'P' : '' }),
       ]));
     }
+    const thead = el('thead', {}, el('tr', {}, [
+      el('th', { text: 'Fecha' }), el('th', { text: 'Ronda' }), el('th', { text: 'Rival' }), el('th', { text: 'Resultado' }), el('th', { text: '' }),
+    ]));
+    cont.append(el('div', { class: 'tabla-env' }, el('table', { class: 'partidos' }, [thead, tbody])));
     c.append(cont);
   }
   return c;
