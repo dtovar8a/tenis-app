@@ -482,6 +482,11 @@ function msFecha(f) { // "dd-mm-yyyy hh:mm" -> ms
   const m = String(f || '').match(/(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
   return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
 }
+// Nombre normalizado para cruzar ficha y partidos (mayúsculas, sin acentos).
+function normNom(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+// La ficha codifica la ronda como nº de partidos de esa ronda (solo en eliminatoria).
+const ETIQ_RONDA = { 1: 'Final', 2: 'Semifinal', 4: 'Cuartos', 8: 'Octavos', 16: '1/16', 32: '1/32', 64: '1/64', 128: '1/128' };
+
 function tabPartidos(id, seg) {
   const c = el('div');
   if (!seg) {
@@ -507,6 +512,46 @@ function tabPartidos(id, seg) {
     return g;
   }).sort((a, b) => b.max - a.max);
 
+  // Ronda real: la ficha trae, por torneo, sus partidos con 'ronda' (nº de partidos
+  // de esa ronda) y el tipo de cuadro. Solo se traduce en eliminatoria (tipo_cuadro==1);
+  // en liga se conserva la jornada. Se cruza por torneo + rival (y por posición si falla).
+  const fichaIdx = new Map();
+  for (const t of (seg.ficha || [])) {
+    if (t.tipo_cuadro != 1) continue; // solo eliminatoria
+    const ms = (t.partidos || []).filter(m => m.rival && normNom(m.rival) !== 'BYE')
+      .map(m => ({ rival: normNom(m.rival), ronda: Number(m.ronda) }));
+    if (!ms.length) continue;
+    const k = normNom(t.nombre);
+    if (!fichaIdx.has(k)) fichaIdx.set(k, []);
+    fichaIdx.get(k).push({ edad: normNom(t.nombre_edad || t.categoria || ''), matches: ms });
+  }
+  function fichaDeGrupo(g) {
+    const k = normNom(g.nombre);
+    let cands = fichaIdx.get(k);
+    if (!cands) for (const [kk, v] of fichaIdx) { if (kk && (kk.includes(k.slice(0, 16)) || k.includes(kk.slice(0, 16)))) { cands = v; break; } }
+    if (!cands || !cands.length) return null;
+    if (cands.length === 1) return cands[0];
+    const gc = normNom(g.cat);
+    return cands.find(c => c.edad && gc && (c.edad.includes(gc) || gc.includes(c.edad))) || cands[0];
+  }
+  for (const g of arr) {
+    const fich = fichaDeGrupo(g);
+    const n = g.ps.length;
+    g.rondas = new Array(n).fill(null);
+    if (!fich) continue;
+    const rivs = fich.matches.map(m => m.rival), rnd = fich.matches.map(m => m.ronda);
+    const usado = new Array(rivs.length).fill(false);
+    g.ps.forEach((p, i) => { // 1) por rival
+      const nr = normNom(p.id_local === id ? p.visitante : p.local);
+      const j = rivs.findIndex((r, k) => !usado[k] && r === nr);
+      if (j >= 0) { usado[j] = true; g.rondas[i] = rnd[j]; }
+    });
+    if (rivs.length === n) g.ps.forEach((p, i) => { // 2) relleno posicional si cuadran los conteos
+      if (g.rondas[i] == null) { const j = usado.findIndex(u => !u); if (j >= 0) { usado[j] = true; g.rondas[i] = rnd[j]; } }
+    });
+    g.rondas = g.rondas.map(r => (r == null ? null : (ETIQ_RONDA[r] || null)));
+  }
+
   let gTot = 0, pTot = 0;
   partidos.forEach(p => { if (!p.ganador) return; (p.ganador === (p.id_local === id ? 'local' : 'visitante')) ? gTot++ : pTot++; });
   c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: `${partidos.length} partidos · ${gTot} ganados / ${pTot} perdidos` }));
@@ -520,7 +565,7 @@ function tabPartidos(id, seg) {
     ]));
 
     const tbody = el('tbody');
-    for (const p of g.ps) {
+    g.ps.forEach((p, i) => {
       const yl = p.id_local === id;
       const rival = yl ? p.visitante : p.local;
       const gano = p.ganador && p.ganador === (yl ? 'local' : 'visitante');
@@ -530,14 +575,15 @@ function tabPartidos(id, seg) {
         return s.length > 2 ? `${a}-${b}(${yl ? s[2] : s[3]})` : `${a}-${b}`;
       }).join(' ');
       const res = detalle || (p.mostrar_resultado == 1 ? '' : (p.estado || '—'));
+      const ronda = g.rondas[i] || p.ronda || ''; // ronda real si se pudo cruzar; si no, la jornada
       tbody.append(el('tr', { class: gano ? 'fila-gano' : perdio ? 'fila-perdio' : '' }, [
         el('td', { class: 'col-fecha', text: (p.fecha || '').slice(0, 10) }),
-        el('td', { class: 'col-ronda', text: p.ronda || '' }),
+        el('td', { class: 'col-ronda', text: ronda, title: g.rondas[i] ? (p.ronda || '') : '' }),
         el('td', { class: 'col-rival', text: rival }),
         el('td', { class: 'col-res', text: res }),
         el('td', { class: 'col-gp', text: gano ? 'G' : perdio ? 'P' : '' }),
       ]));
-    }
+    });
     const thead = el('thead', {}, el('tr', {}, [
       el('th', { text: 'Fecha' }), el('th', { text: 'Ronda' }), el('th', { text: 'Rival' }), el('th', { text: 'Resultado' }), el('th', { text: '' }),
     ]));
