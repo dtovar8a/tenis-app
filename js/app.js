@@ -536,8 +536,11 @@ function tabPartidos(id, seg) {
   // se muestra como dos bloques distintos. El nombre del torneo está en p.torneo.
   const grupos = new Map();
   for (const p of partidos) {
-    const k = p.id_comp ?? p.id_campeonato ?? p.torneo ?? '—';
-    if (!grupos.has(k)) grupos.set(k, { nombre: p.torneo || '—', cat: p.cat || '', ps: [] });
+    // separa también por modalidad: un torneo de equipos mezcla individuales y dobles,
+    // y cada modalidad va en su propia tabla (columnas distintas).
+    const base = p.id_comp ?? p.id_campeonato ?? p.torneo ?? '—';
+    const k = base + '|' + (p.dobles ? 'D' : 'S');
+    if (!grupos.has(k)) grupos.set(k, { nombre: p.torneo || '—', cat: p.cat || '', dobles: !!p.dobles, ps: [] });
     grupos.get(k).ps.push(p);
   }
   // dentro de cada torneo, por fecha ascendente; torneos, el más reciente primero
@@ -597,7 +600,7 @@ function tabPartidos(id, seg) {
   c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: `${partidos.length} partidos · ${gTot} ganados / ${pTot} perdidos` }));
 
   for (const g of arr) {
-    const esDobles = g.ps.some(p => p.dobles);
+    const esDobles = g.dobles;
     const cont = el('div', { class: 'tarjeta bloque-torneo' });
     const f0 = (g.ps[0].fecha || '').slice(0, 10), f1 = (g.ps.at(-1).fecha || '').slice(0, 10);
     cont.append(el('div', { class: 'cab' }, [
