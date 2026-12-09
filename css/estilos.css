@@ -147,6 +147,9 @@ table.partidos { width: 100%; border-collapse: collapse; font-size: .86rem; }
 table.partidos th { text-align: left; font-size: .72rem; color: var(--suave); font-weight: 600; padding: .35rem .55rem; border-bottom: 1px solid var(--borde); white-space: nowrap; }
 table.partidos td { padding: .45rem .55rem; border-bottom: 1px solid var(--borde); white-space: nowrap; }
 table.partidos tr:last-child td { border-bottom: 0; }
+/* la tabla se desplaza DENTRO de la tarjeta (scroll horizontal propio), no la página */
+.tabla-env { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.bloque-torneo { overflow: hidden; } /* recorta las esquinas redondeadas al hacer scroll */
 .col-res { font-variant-numeric: tabular-nums; }
 .col-gp { font-weight: 800; text-align: center; }
 .col-rival { white-space: normal; }

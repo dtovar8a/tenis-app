@@ -2,7 +2,7 @@
 // arranque como una app y funcione sin conexión. Los datos (API de GitHub) NO se
 // cachean aquí: necesitan el token y deben ir siempre frescos.
 
-const CACHE = 'tenis-app-v10';
+const CACHE = 'tenis-app-v11';
 const SHELL = [
   './', './index.html', './css/estilos.css',
   './js/app.js', './js/github.js', './js/datos.js',
