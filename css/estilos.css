@@ -139,6 +139,9 @@ table.rk tbody tr:first-child td { border-top: 1px solid var(--borde); }
 .partido { display: flex; align-items: center; gap: .6rem; padding: .5rem .6rem; border-bottom: 1px solid var(--borde); }
 .partido .vs { flex: 1; min-width: 0; }
 .partido .marcador { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.partido.clicable { cursor: pointer; }
+.partido.clicable:hover { background: rgba(22,163,122,.06); }
+.partido.clicable.cae-pronto:hover { background: rgba(192,57,43,.14); }
 .gano { color: var(--verde-claro); } .perdio { color: var(--rojo); }
 .sets { font-size: .8rem; color: var(--suave); }
 

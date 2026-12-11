@@ -423,6 +423,14 @@ function etiquetaMes(idx) { if (idx == null) return ''; const y = Math.floor(idx
 
 function tabResumen(datos, seg, preinscrito = []) {
   const c = el('div');
+  // Mapa nombre-de-torneo -> id de campeonato, para poder abrir la ficha del torneo
+  // desde el resumen. La ficha de iSquad no trae el id, así que se toma de los torneos
+  // descargados (ventana) y de los partidos del jugador (id_campeonato). Los torneos
+  // antiguos sin partidos descargados no se pueden resolver y quedan sin enlace.
+  const idTorneo = new Map();
+  for (const t of (D.estado.torneos || [])) if (t.title && t.id != null) idTorneo.set(normNom(t.title), t.id);
+  for (const p of (seg?.partidos || [])) if (p.torneo && p.id_campeonato != null) idTorneo.set(normNom(p.torneo), p.id_campeonato);
+  const idDe = nombre => idTorneo.get(normNom(nombre));
   // Preinscrito: solo torneos cuya fecha de fin sea de hoy en adelante.
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
   const futuros = preinscrito.filter(t => {
@@ -463,9 +471,12 @@ function tabResumen(datos, seg, preinscrito = []) {
     const cont = el('div', { class: 'tarjeta' });
     comp.forEach(t => {
       const cae = idxCae != null && idxMesFin(t.fecha_fin) === idxCae;
+      const idT = idDe(t.nombre);
       const nom = el('div', {}, [t.nombre]);
       if (cae) nom.append(el('span', { class: 'badge rojo', style: 'margin-left:.4rem', text: '⚠ cae el próximo mes' }));
-      cont.append(el('div', { class: 'partido' + (cae ? ' cae-pronto' : '') }, [
+      const attrs = { class: 'partido' + (cae ? ' cae-pronto' : '') + (idT != null ? ' clicable' : '') };
+      if (idT != null) { attrs.onclick = () => (location.hash = `#/torneo/${idT}`); attrs.title = 'Ver ficha del torneo'; }
+      cont.append(el('div', attrs, [
         el('div', { class: 'vs' }, [nom, el('div', { class: 'sets', text: `${t.fecha_fin} · ${(t.nombre_edad || t.categoria || '').trim()}` })]),
         el('div', { class: 'marcador gano', text: `${t.puntos} pts` }),
       ]));
@@ -484,10 +495,15 @@ function tabResumen(datos, seg, preinscrito = []) {
     if (sig.length) {
       c.append(el('h2', { style: 'margin-top:1rem', text: 'Siguientes (entrarían a puntuar)' }));
       const cont2 = el('div', { class: 'tarjeta' });
-      sig.forEach(t => cont2.append(el('div', { class: 'partido' }, [
-        el('div', { class: 'vs' }, [el('div', { text: t.nombre }), el('div', { class: 'sets', text: `${t.fecha_fin} · ${(t.nombre_edad || t.categoria || '').trim()}` })]),
-        el('div', { class: 'marcador', text: `${t.puntos} pts` }),
-      ])));
+      sig.forEach(t => {
+        const idT = idDe(t.nombre);
+        const attrs = { class: 'partido' + (idT != null ? ' clicable' : '') };
+        if (idT != null) { attrs.onclick = () => (location.hash = `#/torneo/${idT}`); attrs.title = 'Ver ficha del torneo'; }
+        cont2.append(el('div', attrs, [
+          el('div', { class: 'vs' }, [el('div', { text: t.nombre }), el('div', { class: 'sets', text: `${t.fecha_fin} · ${(t.nombre_edad || t.categoria || '').trim()}` })]),
+          el('div', { class: 'marcador', text: `${t.puntos} pts` }),
+        ]));
+      });
       c.append(cont2);
     }
     c.append(el('p', { class: 'silencio', style: 'margin-top:.6rem', text: 'Pulsa “Ficha oficial” para ver el detalle completo y “Partidos” para los resultados.' }));
