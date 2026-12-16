@@ -142,6 +142,7 @@ const COLS_TABLA = [
   { k: 'nombre_club', t: 'Club', disp: v => v || '—' },
   { k: 'edad', t: 'Edad' },
   { k: 'nombre_territorial', t: 'Federación', disp: v => (v || '').replace('FEDERACION ', 'Fed. ') },
+  { k: 'nombre_provincial', t: 'Provincia', disp: v => (v && !/^FEDERACION/i.test(v)) ? v : '—' },
   { k: 'puntos', t: 'Puntos', num: true, cls: 'num', disp: v => num(v) },
 ];
 
