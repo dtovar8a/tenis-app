@@ -28,6 +28,35 @@ function cargando(txt = 'Cargando…') { limpiar(vista()); vista().append(el('di
 const num = n => (n == null ? '' : Number(n).toLocaleString('es-ES'));
 const escapaUrlFoto = f => (f ? (f.startsWith('//') ? 'https:' + f : f) : '');
 
+// --- estrellas de un cuadro (normativa RFET) --------------------------------
+// Valoración de un jugador según su posición nacional (Art.3) y, >300, por grupos.
+const EST_TRAMOS = [[1, 1000], [2, 950], [3, 900], [4, 850], [5, 800], [6, 750], [7, 700], [8, 650], [9, 600], [10, 550], [15, 500], [20, 450], [25, 400], [30, 375], [35, 350], [40, 325], [50, 300], [60, 275], [70, 250], [80, 225], [90, 200], [100, 175], [125, 150], [150, 125], [175, 100], [300, 75]];
+const EST_GRP_M = [[500, 50], [1000, 45], [2000, 40], [4000, 35], [7000, 30], [11000, 25]];
+const EST_GRP_F = [[400, 50], [600, 45], [900, 40], [1500, 35], [2500, 30], [4000, 25]];
+// Suma de las 8 mejores valoraciones → estrellas de nivel (Art.2a).
+const EST_NIVEL = [[50, 1], [100, 2], [150, 3], [200, 4], [250, 5], [300, 6], [350, 7], [400, 8], [450, 9], [500, 10], [600, 11], [700, 12], [800, 13], [1000, 14], [1500, 15], [2000, 16], [2500, 17], [3000, 18]];
+function valoraJugador(pos, pts, femenino) {
+  pos = Number(pos) || 0; pts = Number(pts) || 0;
+  if (pos <= 0) return 0;
+  for (const [lim, v] of EST_TRAMOS) if (pos <= lim) return v;
+  for (const [lim, v] of (femenino ? EST_GRP_F : EST_GRP_M)) if (pos <= lim) return v;
+  if (pts >= 4) return 20; if (pts === 3) return 15; if (pts === 2) return 10; if (pts >= 1) return 5;
+  return 0;
+}
+// Estrellas de nivel de un cuadro a partir de sus inscritos (sin premio en metálico, típico en categorías de base).
+function estrellasCuadro(inscritos, sexo) {
+  const fem = /femenino|femenina/i.test(sexo || '');
+  const vals = (inscritos || [])
+    .filter(x => !x.baja)
+    .map(x => valoraJugador(x.posicion, x.puntos, fem))
+    .sort((a, b) => b - a)
+    .slice(0, 8);
+  const suma = vals.reduce((a, b) => a + b, 0);
+  if (suma <= 0) return 0;
+  for (const [lim, e] of EST_NIVEL) if (suma <= lim) return e;
+  return 19;
+}
+
 // --- navegación -------------------------------------------------------------
 const SECCIONES = [
   { id: 'ranking', nombre: 'Ranking', icono: '🏆' },
@@ -861,8 +890,12 @@ async function pagTorneo(id) {
     const cont = el('div', { class: 'tarjeta bloque-torneo', style: 'margin-top:1rem' });
     const cuerpo = el('div');
     let abierto = true;
+    const estrellas = estrellasCuadro(p.inscritos, p.sexo);
     const cab2 = el('div', { class: 'cab', onclick: () => { abierto = !abierto; cuerpo.style.display = abierto ? '' : 'none'; } }, [
-      el('span', { text: `${p.categoria} ${p.sexo}` }),
+      el('span', {}, [
+        el('span', { text: `${p.categoria} ${p.sexo}` }),
+        estrellas ? el('span', { class: 'estrellas', title: `${estrellas} estrella${estrellas === 1 ? '' : 's'} de nivel (estimado a partir de los inscritos actuales)`, text: `★ ${estrellas}` }) : document.createTextNode(''),
+      ]),
       el('span', { class: 'silencio', text: `${p.inscritos.length} inscritos${p.fecha_sorteo ? ' · sorteo ' + p.fecha_sorteo : ''}` }),
     ]);
     cont.append(cab2);
