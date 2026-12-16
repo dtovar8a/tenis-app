@@ -144,6 +144,7 @@ const COLS_TABLA = [
   { k: 'nombre_territorial', t: 'Federación', disp: v => (v || '').replace('FEDERACION ', 'Fed. ') },
   { k: 'nombre_provincial', t: 'Provincia', disp: v => (v && !/^FEDERACION/i.test(v)) ? v : '—' },
   { k: 'puntos', t: 'Puntos', num: true, cls: 'num', disp: v => num(v) },
+  { k: 'puntos_otorga', t: 'Otorga', num: true, cls: 'num', disp: v => num(v) },
 ];
 
 function coincideCol(valor, filtro, num) {
