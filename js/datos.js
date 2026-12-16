@@ -93,11 +93,19 @@ export async function cargarRanking() {
   // contiene seguidos (frescos) + inscritos de torneos descargados. Se lee fresco.
   // En el RANKING solo se anotan los seguidos (acordado por coste); la columna de la
   // ficha de torneo usa el índice completo (estado.puntosReales) para cualquier inscrito.
-  estado.puntosReales = (await gh.leerJson('data/jugadores_puntos.json', { cache: 'no-store' }).catch(() => null)) || {};
+  // El índice guarda { id: { p: puntos, r: id_ranking } } (r = marca de versión para
+  // refrescar al cambiar de mes); se admite el formato antiguo { id: numero }. Se aplana
+  // a id -> número para el resto de la app.
+  const idxRaw = (await gh.leerJson('data/jugadores_puntos.json', { cache: 'no-store' }).catch(() => null)) || {};
+  estado.puntosReales = {};
+  for (const [id, v] of Object.entries(idxRaw)) {
+    const p = (v && typeof v === 'object') ? v.p : v;
+    if (p != null) estado.puntosReales[id] = Number(p);
+  }
   const sonSeguidos = new Set((estado.config?.seguidos || []).map(String));
   for (const j of jugadores) {
     const pr = estado.puntosReales[String(j.id_jugador)];
-    if (pr != null && sonSeguidos.has(String(j.id_jugador))) j.puntos_reales = Number(pr);
+    if (pr != null && sonSeguidos.has(String(j.id_jugador))) j.puntos_reales = pr;
   }
   return estado.ranking;
 }
