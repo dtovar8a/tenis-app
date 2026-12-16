@@ -919,7 +919,9 @@ async function pagTorneo(id) {
       const tb = el('tbody');
       ord.forEach((x, i) => {
         const mio = seguidosSet.has(Number(x.id));
-        const rk = x.id != null ? D.estado.jugadores.get(Number(x.id)) : null; // puntos_otorga del ranking
+        // puntos_otorga del ranking: por id y, si falla (id ofuscado para jugadores nuevos), por licencia
+        const rk = (x.id != null ? D.estado.jugadores.get(Number(x.id)) : null)
+          || (x.licencia != null ? D.estado.jugadoresPorLic?.get(String(x.licencia)) : null);
         const otorga = rk && rk.puntos_otorga != null ? num(rk.puntos_otorga) : '—';
         tb.append(el('tr', { class: (x.baja ? 'baja ' : '') + (mio ? 'destacado' : ''), onclick: () => x.id && (location.hash = `#/jugador/${x.id}`) }, [
           el('td', { class: 'num', text: x.baja ? '—' : String(i + 1) }),

@@ -42,7 +42,8 @@ export async function limpiarCache() {
 export const estado = {
   meta: null,
   ranking: null,     // { id_ranking, descripcion, fecha, cols, rows }
-  jugadores: null,   // Map id -> objeto jugador (desde el ranking, deserializado)
+  jugadores: null,   // Map id_jugador -> objeto jugador (desde el ranking, deserializado)
+  jugadoresPorLic: null, // Map licencia -> objeto jugador (para cruzar cuando el id del ranking está ofuscado)
   config: null,      // config.json (seguidos, categorías, torneos seguidos)
   torneos: null,
 };
@@ -84,6 +85,9 @@ export async function cargarRanking() {
   const jugadores = expandirRanking(estado.ranking);
   estado.lista = jugadores;
   estado.jugadores = new Map(jugadores.map(j => [j.id_jugador, j]));
+  // Índice por licencia: los jugadores nuevos traen el id ofuscado en el ranking
+  // pero su id numérico en los inscritos; la licencia sí casa en ambos lados.
+  estado.jugadoresPorLic = new Map(jugadores.filter(j => j.licencia != null).map(j => [String(j.licencia), j]));
   return estado.ranking;
 }
 
