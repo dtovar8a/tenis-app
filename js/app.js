@@ -872,18 +872,36 @@ async function pagTorneo(id) {
       const pa = a.posicion || 1e9, pb = b.posicion || 1e9;
       return pa - pb;
     });
-    ord.forEach((x, i) => {
-      const mio = seguidosSet.has(Number(x.id));
-      cuerpo.append(el('div', { class: 'partido' + (x.baja ? ' baja' : '') + (mio ? ' destacado' : ''), onclick: () => x.id && (location.hash = `#/jugador/${x.id}`) }, [
-        el('div', { class: 'pos', text: x.baja ? '—' : (i + 1) }),
-        el('div', { class: 'vs' }, [
-          el('div', { text: (mio ? '★ ' : '') + x.nombre }),
-          el('div', { class: 'sets', text: `${x.club || x.federacion || ''}${x.baja ? ' · BAJA' : ''}` }),
-        ]),
-        el('div', { class: 'marcador', text: x.posicion ? `${num(x.posicion)}º · ${num(x.puntos)}` : 'sin ranking' }),
-      ]));
-    });
-    if (!p.inscritos.length) cuerpo.append(el('div', { class: 'p1 silencio', text: 'Sin inscritos.' }));
+    if (ord.length) {
+      const tabla = el('table', { class: 'insc' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', { class: 'num', text: '#' }),
+          el('th', { text: 'Jugador' }),
+          el('th', { text: 'Club' }),
+          el('th', { class: 'num', text: 'Pos.' }),
+          el('th', { class: 'num', text: 'Puntos' }),
+          el('th', { class: 'num', text: 'Otorga' }),
+        ])),
+      ]);
+      const tb = el('tbody');
+      ord.forEach((x, i) => {
+        const mio = seguidosSet.has(Number(x.id));
+        const rk = x.id != null ? D.estado.jugadores.get(Number(x.id)) : null; // puntos_otorga del ranking
+        const otorga = rk && rk.puntos_otorga != null ? num(rk.puntos_otorga) : '—';
+        tb.append(el('tr', { class: (x.baja ? 'baja ' : '') + (mio ? 'destacado' : ''), onclick: () => x.id && (location.hash = `#/jugador/${x.id}`) }, [
+          el('td', { class: 'num', text: x.baja ? '—' : String(i + 1) }),
+          el('td', {}, [el('span', {}, [(mio ? '★ ' : '') + x.nombre]), x.baja ? el('span', { class: 'badge', style: 'margin-left:.4rem', text: 'BAJA' }) : document.createTextNode('')]),
+          el('td', { text: x.club || x.federacion || '—' }),
+          el('td', { class: 'num', text: x.posicion ? `${num(x.posicion)}º` : '—' }),
+          el('td', { class: 'num', text: x.posicion ? num(x.puntos) : '—' }),
+          el('td', { class: 'num', text: otorga }),
+        ]));
+      });
+      tabla.append(tb);
+      cuerpo.append(el('div', { class: 'tabla-env' }, tabla));
+    } else {
+      cuerpo.append(el('div', { class: 'p1 silencio', text: 'Sin inscritos.' }));
+    }
     cont.append(cuerpo);
     vista().append(cont);
   }
