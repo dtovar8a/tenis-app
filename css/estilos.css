@@ -101,6 +101,7 @@ label { display: block; font-size: .82rem; color: var(--suave); margin: .7rem 0 
 .jug-info { flex: 1; min-width: 0; }
 .jug-nom { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jug-meta { font-size: .78rem; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pts-reales { font-size: .72rem; color: var(--verde-claro); font-weight: 600; white-space: nowrap; }
 .pts { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .estrella { font-size: 1.2rem; background: none; border: 0; cursor: pointer; color: var(--borde); padding: .2rem; }
 .estrella.on { color: var(--amarillo); }

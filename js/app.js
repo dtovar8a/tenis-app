@@ -277,6 +277,7 @@ const COLS_TABLA = [
   { k: 'nombre_territorial', t: 'Federación', disp: v => (v || '').replace('FEDERACION ', 'Fed. ') },
   { k: 'nombre_provincial', t: 'Provincia', disp: v => (v && !/^FEDERACION/i.test(v)) ? v : '—' },
   { k: 'puntos', t: 'Puntos', num: true, cls: 'num', disp: v => num(v) },
+  { k: 'puntos_reales', t: 'Puntos reales', num: true, cls: 'num', disp: v => (v == null ? '—' : num2(v)) },
   { k: 'puntos_otorga', t: 'Otorga', num: true, cls: 'num', disp: v => num(v) },
 ];
 
@@ -425,7 +426,10 @@ function filaTarjeta(j) {
       el('div', { class: 'jug-nom', text: j.nombre_completo }),
       el('div', { class: 'jug-meta', text: `${j.nombre_club || '—'} · ${j.edad || ''}` }),
     ]),
-    el('div', { class: 'pts', text: num(j.puntos) }),
+    el('div', { class: 'pts' }, [
+      el('div', { text: num(j.puntos) }),
+      j.puntos_reales != null ? el('div', { class: 'pts-reales', text: `${num2(j.puntos_reales)} reales` }) : null,
+    ]),
     botonEstrella(j.id_jugador),
   ]);
 }
@@ -1027,6 +1031,7 @@ async function pagTorneo(id) {
           el('th', { text: 'Club' }),
           el('th', { class: 'num', text: 'Pos.' }),
           el('th', { class: 'num', text: 'Puntos' }),
+          el('th', { class: 'num', text: 'Puntos reales' }),
           el('th', { class: 'num', text: 'Otorga' }),
         ])),
       ]);
@@ -1037,12 +1042,15 @@ async function pagTorneo(id) {
         const rk = (x.id != null ? D.estado.jugadores.get(Number(x.id)) : null)
           || (x.licencia != null ? D.estado.jugadoresPorLic?.get(String(x.licencia)) : null);
         const otorga = rk && rk.puntos_otorga != null ? num(rk.puntos_otorga) : '—';
+        // puntos reales: solo seguidos (precalculado al descargar su ficha)
+        const reales = x.id != null ? D.estado.seguidosResumen?.[String(x.id)] : null;
         tb.append(el('tr', { class: (x.baja ? 'baja ' : '') + (mio ? 'destacado' : ''), onclick: () => x.id && (location.hash = `#/jugador/${x.id}`) }, [
           el('td', { class: 'num', text: x.baja ? '—' : String(i + 1) }),
           el('td', {}, [el('span', {}, [(mio ? '★ ' : '') + x.nombre]), x.baja ? el('span', { class: 'badge', style: 'margin-left:.4rem', text: 'BAJA' }) : document.createTextNode('')]),
           el('td', { text: x.club || x.federacion || '—' }),
           el('td', { class: 'num', text: x.posicion ? `${num(x.posicion)}º` : '—' }),
           el('td', { class: 'num', text: x.posicion ? num(x.puntos) : '—' }),
+          el('td', { class: 'num', text: reales == null ? '—' : num2(reales) }),
           el('td', { class: 'num', text: otorga }),
         ]));
       });

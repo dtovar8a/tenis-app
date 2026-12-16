@@ -44,6 +44,7 @@ export const estado = {
   ranking: null,     // { id_ranking, descripcion, fecha, cols, rows }
   jugadores: null,   // Map id_jugador -> objeto jugador (desde el ranking, deserializado)
   jugadoresPorLic: null, // Map licencia -> objeto jugador (para cruzar cuando el id del ranking está ofuscado)
+  seguidosResumen: null, // objeto id_jugador -> puntos reales (suma de torneos que puntúan), solo seguidos
   config: null,      // config.json (seguidos, categorías, torneos seguidos)
   torneos: null,
 };
@@ -88,6 +89,13 @@ export async function cargarRanking() {
   // Índice por licencia: los jugadores nuevos traen el id ofuscado en el ranking
   // pero su id numérico en los inscritos; la licencia sí casa en ambos lados.
   estado.jugadoresPorLic = new Map(jugadores.filter(j => j.licencia != null).map(j => [String(j.licencia), j]));
+  // Puntos reales (suma de torneos que puntúan) solo de los seguidos: índice precalculado
+  // al descargar. Se lee fresco (cambia en cada descarga de seguidos) y se anota en cada fila.
+  estado.seguidosResumen = (await gh.leerJson('data/seguidos_resumen.json', { cache: 'no-store' }).catch(() => null)) || {};
+  for (const j of jugadores) {
+    const pr = estado.seguidosResumen[String(j.id_jugador)];
+    if (pr != null) j.puntos_reales = Number(pr);
+  }
   return estado.ranking;
 }
 
