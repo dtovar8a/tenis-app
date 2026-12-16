@@ -57,6 +57,110 @@ function estrellasCuadro(inscritos, sexo) {
   return 19;
 }
 
+// --- puntos por ronda de un cuadro (Art.5 + coeficientes Art.11/12) ---------
+const RONDAS_ART5 = ['Ganador', 'Final', 'Semifinal', 'Cuartos', '1/8', '1/16', '1/32', '1/64'];
+// Baremo Art.5: puntos base por ronda según las estrellas del cuadro (1-30). null = esa ronda no puntúa.
+const ART5 = [null,
+  [20, 14, 9, 5, 1, null, null, null],
+  [28, 20, 14, 7, 3, null, null, null],
+  [36, 28, 18, 8, 4, null, null, null],
+  [46, 35, 23, 11, 5, 1, null, null],
+  [54, 41, 27, 14, 7, 3, null, null],
+  [68, 51, 34, 18, 9, 4, null, null],
+  [81, 61, 41, 20, 11, 5, null, null],
+  [95, 72, 47, 24, 12, 7, null, null],
+  [115, 89, 57, 30, 15, 8, null, null],
+  [139, 105, 70, 35, 18, 9, null, null],
+  [155, 117, 78, 39, 20, 11, null, null],
+  [180, 135, 90, 46, 23, 12, null, null],
+  [203, 153, 101, 51, 26, 14, null, null],
+  [236, 176, 115, 58, 30, 16, null, null],
+  [270, 203, 135, 68, 34, 18, null, null],
+  [338, 254, 169, 85, 43, 22, 12, null],
+  [405, 304, 203, 101, 51, 26, 14, null],
+  [473, 351, 236, 122, 61, 30, 15, null],
+  [540, 405, 270, 135, 68, 34, 16, null],
+  [608, 456, 304, 151, 76, 38, 18, null],
+  [675, 506, 338, 169, 84, 42, 19, null],
+  [743, 558, 371, 185, 92, 46, 22, null],
+  [810, 608, 405, 203, 101, 50, 24, null],
+  [878, 659, 439, 219, 111, 55, 27, null],
+  [945, 709, 473, 243, 122, 61, 30, null],
+  [1013, 759, 506, 252, 127, 63, 32, 15],
+  [1080, 810, 540, 270, 135, 68, 35, 16],
+  [1148, 861, 574, 286, 143, 72, 38, 18],
+  [1215, 913, 608, 304, 151, 76, 41, 19],
+  [1350, 1013, 675, 350, 169, 84, 43, 22],
+];
+// Coeficiente de edad (Art.12) según la categoría del cuadro.
+function coefEdad(categoria) {
+  const c = (categoria || '').toLowerCase();
+  if (/sub-?10|hasta 10|benjam/.test(c)) return 0.15;
+  if (/alev|sub-?12|sub-?11/.test(c)) return 0.20;
+  if (/infan|sub-?14|sub-?13/.test(c)) return 0.35;
+  if (/cadet|sub-?16|sub-?15/.test(c)) return 0.65;
+  if (/j[uú]nior|sub-?18|sub-?17/.test(c)) return 0.75;
+  return 1; // absoluta u otras
+}
+// Coeficientes de competición (Art.11) ofrecidos en el selector.
+const COEFS_COMPET = [
+  { v: 1.25, t: 'Estándar / Social · ×1,25' },
+  { v: 1.75, t: 'Circuito nacional · ×1,75' },
+  { v: 2.5, t: 'Circuito nacional (máx.) · ×2,5' },
+  { v: 3, t: 'Cto. Territorial · ×3' },
+  { v: 3.5, t: 'Cto. de España · ×3,5' },
+];
+// Redondeo a 2 decimales, mitad hacia arriba (como iSquad): 8,625 → 8,63.
+const r2 = x => Math.round(x * 100) / 100;
+const num2 = n => (n == null ? '' : r2(n).toLocaleString('es-ES', { maximumFractionDigits: 2 }));
+
+// Panel desplegable con el desglose de puntos por ronda de un cuadro.
+function panelPuntosRonda(estrellas, categoria) {
+  const cedad = coefEdad(categoria);
+  const fila = ART5[estrellas] || [];
+  const cont = el('div', { class: 'puntos-ronda', style: 'display:none' });
+
+  const sel = el('select', { class: 'sel-coef' });
+  for (const o of COEFS_COMPET) sel.append(el('option', { value: o.v, text: o.t }));
+  sel.value = '1.25';
+
+  const tb = el('tbody');
+  const pinta = () => {
+    const ccomp = Number(sel.value);
+    limpiar(tb);
+    RONDAS_ART5.forEach((r, i) => {
+      const base = fila[i];
+      if (base == null) return; // ronda que no puntúa en esta categoría
+      tb.append(el('tr', {}, [
+        el('td', { text: r }),
+        el('td', { class: 'num silencio', text: num(base) }),
+        el('td', { class: 'num', text: num2(base * cedad * ccomp) }),
+      ]));
+    });
+  };
+  sel.addEventListener('change', pinta);
+  pinta();
+
+  const tabla = el('table', { class: 'insc puntos' }, [
+    el('thead', {}, el('tr', {}, [
+      el('th', { text: 'Ronda' }),
+      el('th', { class: 'num', text: 'Baremo' }),
+      el('th', { class: 'num', text: 'Puntos' }),
+    ])),
+    tb,
+  ]);
+
+  cont.append(
+    el('div', { class: 'pr-cab' }, [
+      el('span', { text: `Puntos por ronda · ${estrellas}★` }),
+      el('label', { class: 'pr-sel' }, ['Torneo: ', sel]),
+    ]),
+    el('div', { class: 'tabla-env' }, tabla),
+    el('div', { class: 'silencio pr-nota', text: `Baremo (Art.5) × coef. edad ×${cedad.toLocaleString('es-ES')} × coef. competición. El perdedor en 1ª ronda suma 1 punto de baremo. Estimación sobre los inscritos actuales; sin premio en metálico.` }),
+  );
+  return cont;
+}
+
 // --- navegación -------------------------------------------------------------
 const SECCIONES = [
   { id: 'ranking', nombre: 'Ranking', icono: '🏆' },
@@ -891,14 +995,24 @@ async function pagTorneo(id) {
     const cuerpo = el('div');
     let abierto = true;
     const estrellas = estrellasCuadro(p.inscritos, p.sexo);
+    const panelPts = estrellas ? panelPuntosRonda(estrellas, p.categoria) : null;
+    const insignia = estrellas
+      ? el('span', {
+        class: 'estrellas clic',
+        title: `${estrellas} estrella${estrellas === 1 ? '' : 's'} de nivel — pulsa para ver los puntos por ronda`,
+        text: `★ ${estrellas}`,
+        onclick: (e) => { e.stopPropagation(); panelPts.style.display = panelPts.style.display === 'none' ? '' : 'none'; },
+      })
+      : document.createTextNode('');
     const cab2 = el('div', { class: 'cab', onclick: () => { abierto = !abierto; cuerpo.style.display = abierto ? '' : 'none'; } }, [
       el('span', {}, [
         el('span', { text: `${p.categoria} ${p.sexo}` }),
-        estrellas ? el('span', { class: 'estrellas', title: `${estrellas} estrella${estrellas === 1 ? '' : 's'} de nivel (estimado a partir de los inscritos actuales)`, text: `★ ${estrellas}` }) : document.createTextNode(''),
+        insignia,
       ]),
       el('span', { class: 'silencio', text: `${p.inscritos.length} inscritos${p.fecha_sorteo ? ' · sorteo ' + p.fecha_sorteo : ''}` }),
     ]);
     cont.append(cab2);
+    if (panelPts) cont.append(panelPts);
     // ordenar: no bajas primero, por posición (0/null al final), bajas al final
     const ord = [...p.inscritos].sort((a, b) => {
       if (a.baja !== b.baja) return a.baja ? 1 : -1;
