@@ -1042,8 +1042,8 @@ async function pagTorneo(id) {
         const rk = (x.id != null ? D.estado.jugadores.get(Number(x.id)) : null)
           || (x.licencia != null ? D.estado.jugadoresPorLic?.get(String(x.licencia)) : null);
         const otorga = rk && rk.puntos_otorga != null ? num(rk.puntos_otorga) : '—';
-        // puntos reales: solo seguidos (precalculado al descargar su ficha)
-        const reales = x.id != null ? D.estado.seguidosResumen?.[String(x.id)] : null;
+        // puntos reales: índice precalculado (seguidos + inscritos descargados)
+        const reales = x.id != null ? D.estado.puntosReales?.[String(x.id)] : null;
         tb.append(el('tr', { class: (x.baja ? 'baja ' : '') + (mio ? 'destacado' : ''), onclick: () => x.id && (location.hash = `#/jugador/${x.id}`) }, [
           el('td', { class: 'num', text: x.baja ? '—' : String(i + 1) }),
           el('td', {}, [el('span', {}, [(mio ? '★ ' : '') + x.nombre]), x.baja ? el('span', { class: 'badge', style: 'margin-left:.4rem', text: 'BAJA' }) : document.createTextNode('')]),

@@ -44,7 +44,7 @@ export const estado = {
   ranking: null,     // { id_ranking, descripcion, fecha, cols, rows }
   jugadores: null,   // Map id_jugador -> objeto jugador (desde el ranking, deserializado)
   jugadoresPorLic: null, // Map licencia -> objeto jugador (para cruzar cuando el id del ranking está ofuscado)
-  seguidosResumen: null, // objeto id_jugador -> puntos reales (suma de torneos que puntúan), solo seguidos
+  puntosReales: null, // objeto id_jugador -> puntos reales (suma de torneos que puntúan): seguidos + inscritos descargados
   config: null,      // config.json (seguidos, categorías, torneos seguidos)
   torneos: null,
 };
@@ -89,12 +89,15 @@ export async function cargarRanking() {
   // Índice por licencia: los jugadores nuevos traen el id ofuscado en el ranking
   // pero su id numérico en los inscritos; la licencia sí casa en ambos lados.
   estado.jugadoresPorLic = new Map(jugadores.filter(j => j.licencia != null).map(j => [String(j.licencia), j]));
-  // Puntos reales (suma de torneos que puntúan) solo de los seguidos: índice precalculado
-  // al descargar. Se lee fresco (cambia en cada descarga de seguidos) y se anota en cada fila.
-  estado.seguidosResumen = (await gh.leerJson('data/seguidos_resumen.json', { cache: 'no-store' }).catch(() => null)) || {};
+  // Puntos reales (suma de torneos que puntúan), índice precalculado al descargar:
+  // contiene seguidos (frescos) + inscritos de torneos descargados. Se lee fresco.
+  // En el RANKING solo se anotan los seguidos (acordado por coste); la columna de la
+  // ficha de torneo usa el índice completo (estado.puntosReales) para cualquier inscrito.
+  estado.puntosReales = (await gh.leerJson('data/jugadores_puntos.json', { cache: 'no-store' }).catch(() => null)) || {};
+  const sonSeguidos = new Set((estado.config?.seguidos || []).map(String));
   for (const j of jugadores) {
-    const pr = estado.seguidosResumen[String(j.id_jugador)];
-    if (pr != null) j.puntos_reales = Number(pr);
+    const pr = estado.puntosReales[String(j.id_jugador)];
+    if (pr != null && sonSeguidos.has(String(j.id_jugador))) j.puntos_reales = Number(pr);
   }
   return estado.ranking;
 }
