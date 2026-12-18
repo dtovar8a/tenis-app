@@ -816,7 +816,7 @@ function tabPartidos(id, seg) {
 // ===========================================================================
 // TORNEOS
 // ===========================================================================
-const estadoTor = { busca: '', soloSeguidos: true, soloTorneosSeg: false, col: {}, orden: 'start', asc: false };
+const estadoTor = { busca: '', soloSeguidos: false, soloTorneosSeg: true, col: {}, orden: 'start', asc: false };
 
 // Botón de seguir torneo (para la tabla/tarjetas del listado).
 function botonEstrellaTorneo(id) {
