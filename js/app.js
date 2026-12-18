@@ -266,7 +266,7 @@ function pantallaConectar(error) {
 // ===========================================================================
 // RANKING
 // ===========================================================================
-const estadoRk = { busca: '', soloSeguidos: false, misCategorias: false, cat: '', fed: '', col: {}, limite: 100, orden: 'posicion', asc: true };
+const estadoRk = { busca: '', soloSeguidos: true, misCategorias: false, cat: '', fed: '', col: {}, limite: 100, orden: 'posicion', asc: true };
 
 // Columnas de la tabla (escritorio). disp: cómo se muestra; num: filtro numérico con operadores.
 const COLS_TABLA = [
@@ -812,7 +812,7 @@ function tabPartidos(id, seg) {
 // ===========================================================================
 // TORNEOS
 // ===========================================================================
-const estadoTor = { busca: '', soloSeguidos: false, soloTorneosSeg: false, col: {}, orden: 'start', asc: false };
+const estadoTor = { busca: '', soloSeguidos: true, soloTorneosSeg: false, col: {}, orden: 'start', asc: false };
 
 // Botón de seguir torneo (para la tabla/tarjetas del listado).
 function botonEstrellaTorneo(id) {
@@ -1132,6 +1132,30 @@ async function pagConfig() {
   c4.append(el('p', { class: 'silencio', style: 'font-size:.85rem', html: `Última actualización: <b>${new Date(m.generado).toLocaleString('es-ES')}</b><br>Ranking: ${m.ranking?.descripcion} (${m.ranking?.fecha})<br>Torneos: ${m.contadores?.torneos ?? '—'} · con inscritos: ${m.contadores?.torneos_con_inscritos ?? '—'}` }));
   c4.append(el('p', { class: 'silencio', style: 'font-size:.82rem; margin:.5rem 0 0', html: 'Los datos se descargan automáticamente en el ordenador (tarea programada, 2 veces al día): iSquad no permite descargas desde servidores externos. Cuando quieras ver lo más reciente, pulsa <b>⟳</b> arriba para recargar.' }));
   vista().append(c4);
+
+  // actualizar a petición (lanza la descarga en el PC vía "tarea vigía")
+  const c4b = el('div', { class: 'tarjeta p1', style: 'margin-top:1rem' });
+  c4b.append(el('h2', { style: 'margin-top:0', text: 'Actualizar ahora' }));
+  c4b.append(el('p', { class: 'silencio', style: 'font-size:.82rem', text: 'Lanza la descarga en tu ordenador a petición. Tu PC la recoge en 1-2 minutos; cuando termine, pulsa ⟳ arriba para recargar.' }));
+  const estSol = await D.estadoSolicitudes().catch(() => ({}));
+  const filaActualizar = (modo, etiqueta) => {
+    const est = estSol[modo] || {};
+    const info = el('div', { class: 'silencio', style: 'font-size:.76rem; margin:.15rem 0 0' });
+    if (est.fin) info.textContent = `Última: ${new Date(est.fin).toLocaleString('es-ES')}${est.resultado === 'error' ? ' · error' : ''}`;
+    const b = el('button', { class: 'btn btn-primario', style: 'width:100%', text: etiqueta,
+      onclick: async () => {
+        b.disabled = true;
+        try {
+          await D.solicitarActualizacion(modo);
+          toast('Solicitado. Tu PC lo ejecutará en 1-2 min; luego pulsa ⟳ para recargar.');
+          info.textContent = `Solicitado: ${new Date().toLocaleString('es-ES')} (pendiente)`;
+        } catch (e) { toast('Error: ' + e.message); } finally { b.disabled = false; }
+      } });
+    return el('div', { style: 'margin:.6rem 0' }, [b, info]);
+  };
+  c4b.append(filaActualizar('ranking', 'Actualizar Ranking'));
+  c4b.append(filaActualizar('seguidos', 'Actualizar seguidos'));
+  vista().append(c4b);
 
   // conexión
   const c5 = el('div', { class: 'tarjeta p1', style: 'margin-top:1rem' });

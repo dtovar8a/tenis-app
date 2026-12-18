@@ -138,6 +138,22 @@ export async function cargarInscritos(idCampeonato) {
   return gh.leerJson(`data/inscritos/${idCampeonato}.json`, { cache: 'no-store' });
 }
 
+// --- actualización a petición -----------------------------------------------
+// La web deja una "solicitud" en data/solicitudes.json (solo el campo 'pedido').
+// Una tarea "vigía" en el PC del usuario la detecta (~1 min), ejecuta la descarga
+// (iSquad bloquea los servidores de GitHub, el PC no) y publica el resultado en
+// data/solicitudes_estado.json (solo ella escribe ahí: un escritor por fichero,
+// sin conflictos de git). modo: 'ranking' | 'seguidos'.
+export async function solicitarActualizacion(modo) {
+  const r = (await gh.leerJson('data/solicitudes.json', { cache: 'no-store' }).catch(() => null)) || {};
+  r[modo] = { ...(r[modo] || {}), pedido: new Date().toISOString() };
+  await gh.escribirFichero('data/solicitudes.json', JSON.stringify(r, null, 2), `Solicita actualizar ${modo}`);
+  return r[modo].pedido;
+}
+export async function estadoSolicitudes() {
+  return (await gh.leerJson('data/solicitudes_estado.json', { cache: 'no-store' }).catch(() => null)) || {};
+}
+
 // --- seguir / dejar de seguir (escriben config.json) -----------------------
 
 async function guardarConfig(mensaje) {
