@@ -27,6 +27,8 @@ function toast(msg, ms = 2600) {
 function cargando(txt = 'Cargando…') { limpiar(vista()); vista().append(el('div', { class: 'cargando' }, [el('div', { class: 'spinner' }), txt])); }
 const num = n => (n == null ? '' : Number(n).toLocaleString('es-ES'));
 const escapaUrlFoto = f => (f ? (f.startsWith('//') ? 'https:' + f : f) : '');
+// "DD/MM/AAAA" -> número AAAAMMDD para ordenar cronológicamente (vacío -> 0).
+const fechaNacOrden = s => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s || ''); return m ? +(m[3] + m[2] + m[1]) : 0; };
 
 // --- estrellas de un cuadro (normativa RFET) --------------------------------
 // Valoración de un jugador según su posición nacional (Art.3) y, >300, por grupos.
@@ -274,6 +276,7 @@ const COLS_TABLA = [
   { k: 'nombre_completo', t: 'Jugador' },
   { k: 'nombre_club', t: 'Club', disp: v => v || '—' },
   { k: 'edad', t: 'Edad' },
+  { k: 'fecha_nacimiento', t: 'Nacimiento', disp: v => v || '—' },
   { k: 'nombre_territorial', t: 'Federación', disp: v => (v || '').replace('FEDERACION ', 'Fed. ') },
   { k: 'nombre_provincial', t: 'Provincia', disp: v => (v && !/^FEDERACION/i.test(v)) ? v : '—' },
   { k: 'puntos', t: 'Puntos', num: true, cls: 'num', disp: v => num(v) },
@@ -322,6 +325,7 @@ function filtrarRanking() {
   const dir = estadoRk.asc ? 1 : -1;
   l = [...l].sort((a, b) => {
     const va = a[estadoRk.orden], vb = b[estadoRk.orden];
+    if (estadoRk.orden === 'fecha_nacimiento') return (fechaNacOrden(va) - fechaNacOrden(vb)) * dir;
     if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
     return String(va ?? '').localeCompare(String(vb ?? ''), 'es') * dir;
   });
@@ -424,7 +428,7 @@ function filaTarjeta(j) {
     el('div', { class: 'pos', text: j.posicion }),
     el('div', { class: 'jug-info' }, [
       el('div', { class: 'jug-nom', text: j.nombre_completo }),
-      el('div', { class: 'jug-meta', text: `${j.nombre_club || '—'} · ${j.edad || ''}` }),
+      el('div', { class: 'jug-meta', text: `${j.nombre_club || '—'} · ${j.edad || ''}${j.fecha_nacimiento ? ' · n. ' + j.fecha_nacimiento : ''}` }),
     ]),
     el('div', { class: 'pts' }, [
       el('div', { text: num(j.puntos) }),
@@ -1029,6 +1033,7 @@ async function pagTorneo(id) {
           el('th', { class: 'num', text: '#' }),
           el('th', { text: 'Jugador' }),
           el('th', { text: 'Club' }),
+          el('th', { text: 'Nacimiento' }),
           el('th', { class: 'num', text: 'Pos.' }),
           el('th', { class: 'num', text: 'Puntos' }),
           el('th', { class: 'num', text: 'Puntos reales' }),
@@ -1048,6 +1053,7 @@ async function pagTorneo(id) {
           el('td', { class: 'num', text: x.baja ? '—' : String(i + 1) }),
           el('td', {}, [el('span', {}, [(mio ? '★ ' : '') + x.nombre]), x.baja ? el('span', { class: 'badge', style: 'margin-left:.4rem', text: 'BAJA' }) : document.createTextNode('')]),
           el('td', { text: x.club || x.federacion || '—' }),
+          el('td', { text: rk?.fecha_nacimiento || '—' }),
           el('td', { class: 'num', text: x.posicion ? `${num(x.posicion)}º` : '—' }),
           el('td', { class: 'num', text: x.posicion ? num(x.puntos) : '—' }),
           el('td', { class: 'num', text: reales == null ? '—' : num2(reales) }),
