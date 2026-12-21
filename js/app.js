@@ -592,18 +592,44 @@ function tabResumen(datos, seg, preinscrito = []) {
     if (ini != null && ini <= hoy0.getTime() && (fin == null || fin >= hoy0.getTime())) return 'curso';
     return 'proximo'; // empieza en el futuro (o sin fecha de inicio)
   };
-  const enCurso = preinscrito.filter(t => claseTor(t) === 'curso');
+  // "En curso": torneos inscritos cuya fecha cae hoy MÁS torneos en los que el jugador
+  // ha jugado un partido hace poco (su actividad real; la fecha de fin del torneo puede
+  // estar obsoleta y ocultarlo).
+  const RECIENTE_MS = 10 * 864e5; // ~10 días de margen
+  const tsP = f => { const m = /^(\d{2})-(\d{2})-(\d{4})/.exec(f || ''); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : null; };
+  const recientePorCamp = new Map(); // id_campeonato -> última fecha de partido (ms)
+  for (const p of (seg?.partidos || [])) {
+    const t = tsP(p.fecha); if (t == null || p.id_campeonato == null || t < hoy0.getTime() - RECIENTE_MS) continue;
+    const k = String(p.id_campeonato);
+    if (!recientePorCamp.has(k) || t > recientePorCamp.get(k)) recientePorCamp.set(k, t);
+  }
+  const torPorId = new Map((D.estado.torneos || []).map(t => [String(t.id), t]));
+  const enCursoMap = new Map();
+  preinscrito.forEach(t => { if (claseTor(t) === 'curso') enCursoMap.set(String(t.id), { id: t.id, title: t.title, start: t.start, end: t.end, siglas: t.siglas }); });
+  for (const [cid, ultima] of recientePorCamp) {
+    if (enCursoMap.has(cid)) continue;
+    const t = torPorId.get(cid);
+    const nomPart = (seg.partidos.find(p => String(p.id_campeonato) === cid) || {}).torneo;
+    enCursoMap.set(cid, { id: Number(cid), title: t?.title || nomPart || `Torneo ${cid}`, start: t?.start, end: t?.end, siglas: t?.siglas, nota: `último partido ${new Date(ultima).toLocaleDateString('es-ES')}` });
+  }
+  const enCurso = [...enCursoMap.values()];
   const proximos = preinscrito.filter(t => claseTor(t) === 'proximo');
   const pintaTorneos = (titulo, lista) => {
     c.append(el('h2', { text: `${titulo} (${lista.length})` }));
     const cont = el('div', { class: 'tarjeta' });
-    lista.forEach(t => cont.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
-      el('div', { class: 'jug-info' }, [
-        el('div', { class: 'jug-nom', text: t.title }),
-        el('div', { class: 'jug-meta', text: `${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)}${t.siglas ? ' · ' + t.siglas : ''}` }),
-      ]),
-      el('span', { class: 'silencio', text: '›' }),
-    ])));
+    lista.forEach(t => {
+      const partes = [];
+      if (t.start) partes.push(`${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)}`);
+      if (t.siglas) partes.push(t.siglas);
+      if (t.nota) partes.push(t.nota);
+      cont.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
+        el('div', { class: 'jug-info' }, [
+          el('div', { class: 'jug-nom', text: t.title }),
+          el('div', { class: 'jug-meta', text: partes.join(' · ') }),
+        ]),
+        el('span', { class: 'silencio', text: '›' }),
+      ]));
+    });
     c.append(cont);
   };
   if (enCurso.length) pintaTorneos('En curso', enCurso);
