@@ -117,9 +117,10 @@ const r2 = x => Math.round(x * 100) / 100;
 const num2 = n => (n == null ? '' : r2(n).toLocaleString('es-ES', { maximumFractionDigits: 2 }));
 
 // Panel desplegable con el desglose de puntos por ronda de un cuadro.
-function panelPuntosRonda(estrellas, categoria) {
+function panelPuntosRonda(estrellas, categoria, sumaTop8) {
   const cedad = coefEdad(categoria);
   const fila = ART5[estrellas] || [];
+  const filaSig = ART5[estrellas + 1] || []; // baremo de la estrella siguiente
   const cont = el('div', { class: 'puntos-ronda', style: 'display:none' });
 
   const sel = el('select', { class: 'sel-coef' });
@@ -133,10 +134,12 @@ function panelPuntosRonda(estrellas, categoria) {
     RONDAS_ART5.forEach((r, i) => {
       const base = fila[i];
       if (base == null) return; // ronda que no puntúa en esta categoría
+      const sig = filaSig[i];
       tb.append(el('tr', {}, [
         el('td', { text: r }),
         el('td', { class: 'num silencio', text: num(base) }),
         el('td', { class: 'num', text: num2(base * cedad * ccomp) }),
+        el('td', { class: 'num silencio', text: sig != null ? num2(sig * cedad * ccomp) : '—' }),
       ]));
     });
   };
@@ -148,6 +151,7 @@ function panelPuntosRonda(estrellas, categoria) {
       el('th', { text: 'Ronda' }),
       el('th', { class: 'num', text: 'Baremo' }),
       el('th', { class: 'num', text: 'Puntos' }),
+      el('th', { class: 'num', text: `Siguiente Estrella${estrellas < 30 ? ` (${estrellas + 1}★)` : ''}` }),
     ])),
     tb,
   ]);
@@ -155,7 +159,10 @@ function panelPuntosRonda(estrellas, categoria) {
   cont.append(
     el('div', { class: 'pr-cab' }, [
       el('span', { text: `Puntos por ronda · ${estrellas}★` }),
-      el('label', { class: 'pr-sel' }, ['Torneo: ', sel]),
+      el('div', { style: 'display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; justify-content:flex-end' }, [
+        sumaTop8 != null ? el('span', { style: 'font-weight:600; color:var(--verde-claro)', title: 'Suma de los puntos reales (redondeados al entero) de los 8 primeros inscritos', text: `Top 8: ${num(sumaTop8)}` }) : null,
+        el('label', { class: 'pr-sel' }, ['Torneo: ', sel]),
+      ]),
     ]),
     el('div', { class: 'tabla-env' }, tabla),
     el('div', { class: 'silencio pr-nota', text: `Baremo (Art.5) × coef. edad ×${cedad.toLocaleString('es-ES')} × coef. competición. El perdedor en 1ª ronda suma 1 punto de baremo. Estimación sobre los inscritos actuales; sin premio en metálico.` }),
@@ -574,18 +581,23 @@ function tabResumen(datos, seg, preinscrito = []) {
   for (const t of (D.estado.torneos || [])) if (t.title && t.id != null) idTorneo.set(normNom(t.title), t.id);
   for (const p of (seg?.partidos || [])) if (p.torneo && p.id_campeonato != null) idTorneo.set(normNom(p.torneo), p.id_campeonato);
   const idDe = nombre => idTorneo.get(normNom(nombre));
-  // Preinscrito: solo torneos cuya fecha de fin sea de hoy en adelante.
+  // Torneos en los que está inscrito, separados en: "En curso" (hoy entre inicio y
+  // fin) y "Preinscrito en" (aún no han empezado). Los ya terminados no se muestran.
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
-  const futuros = preinscrito.filter(t => {
-    const d = (t.end || t.start || '').slice(0, 10);
-    if (!d) return true;
-    const [y, m, dd] = d.split('-').map(Number);
-    return new Date(y, (m || 1) - 1, dd || 1).getTime() >= hoy0.getTime();
-  });
-  if (futuros.length) {
-    c.append(el('h2', { text: `Preinscrito en (${futuros.length})` }));
+  const ts = d => { if (!d) return null; const [y, m, dd] = d.split('-').map(Number); return new Date(y, (m || 1) - 1, dd || 1).getTime(); };
+  const claseTor = t => {
+    const fin = ts((t.end || t.start || '').slice(0, 10));
+    if (fin != null && fin < hoy0.getTime()) return 'pasado';
+    const ini = ts((t.start || '').slice(0, 10));
+    if (ini != null && ini <= hoy0.getTime() && (fin == null || fin >= hoy0.getTime())) return 'curso';
+    return 'proximo'; // empieza en el futuro (o sin fecha de inicio)
+  };
+  const enCurso = preinscrito.filter(t => claseTor(t) === 'curso');
+  const proximos = preinscrito.filter(t => claseTor(t) === 'proximo');
+  const pintaTorneos = (titulo, lista) => {
+    c.append(el('h2', { text: `${titulo} (${lista.length})` }));
     const cont = el('div', { class: 'tarjeta' });
-    futuros.forEach(t => cont.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
+    lista.forEach(t => cont.append(el('div', { class: 'fila-jug', onclick: () => (location.hash = `#/torneo/${t.id}`) }, [
       el('div', { class: 'jug-info' }, [
         el('div', { class: 'jug-nom', text: t.title }),
         el('div', { class: 'jug-meta', text: `${(t.start || '').slice(0, 10)} → ${(t.end || '').slice(0, 10)}${t.siglas ? ' · ' + t.siglas : ''}` }),
@@ -593,10 +605,12 @@ function tabResumen(datos, seg, preinscrito = []) {
       el('span', { class: 'silencio', text: '›' }),
     ])));
     c.append(cont);
-  } else if (preinscrito.length) {
-    c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: 'No tiene preinscripciones con fecha de hoy en adelante.' }));
-  } else if (D.sigue(datos.id_jugador)) {
-    c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: 'No aparece inscrito en ningún torneo de los descargados (Comunidad Valenciana y torneos seguidos, en tus categorías).' }));
+  };
+  if (enCurso.length) pintaTorneos('En curso', enCurso);
+  if (proximos.length) pintaTorneos('Preinscrito en', proximos);
+  if (!enCurso.length && !proximos.length) {
+    if (preinscrito.length) c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: 'No tiene inscripciones en torneos en curso ni próximos.' }));
+    else if (D.sigue(datos.id_jugador)) c.append(el('p', { class: 'silencio', style: 'margin:.2rem 0 .8rem', text: 'No aparece inscrito en ningún torneo de los descargados (Comunidad Valenciana y torneos seguidos, en tus categorías).' }));
   }
 
   // Torneos que puntúan (de la ficha) si está seguido. Una competición computa 12
@@ -1003,7 +1017,19 @@ async function pagTorneo(id) {
     const cuerpo = el('div');
     let abierto = true;
     const estrellas = estrellasCuadro(p.inscritos, p.sexo);
-    const panelPts = estrellas ? panelPuntosRonda(estrellas, p.categoria) : null;
+    // Suma (puntos reales redondeados al entero) de los 8 primeros inscritos no dados de baja.
+    const sumaTop8 = (() => {
+      const top = [...p.inscritos].filter(x => !x.baja)
+        .sort((a, b) => (a.posicion || 1e9) - (b.posicion || 1e9)).slice(0, 8);
+      let s = 0, hay = false;
+      for (const x of top) {
+        const r = x.id != null ? D.estado.puntosReales?.[String(x.id)] : null;
+        const v = r != null ? r : (x.posicion ? Number(x.puntos) : null);
+        if (v != null) { s += Math.round(v); hay = true; }
+      }
+      return hay ? s : null;
+    })();
+    const panelPts = estrellas ? panelPuntosRonda(estrellas, p.categoria, sumaTop8) : null;
     const insignia = estrellas
       ? el('span', {
         class: 'estrellas clic',
