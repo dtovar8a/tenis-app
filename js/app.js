@@ -227,7 +227,7 @@ async function enrutar() {
   const sec = partes[0] || 'ranking';
   sellarProfundidad();
   pintarNav(['jugador'].includes(sec) ? 'ranking' : ['torneo'].includes(sec) ? 'torneos' : sec);
-  vista().classList.toggle('ancho-completo', sec === 'ranking' || sec === 'torneos'); // los listados usan todo el ancho
+  vista().classList.toggle('ancho-completo', sec === 'ranking' || sec === 'torneos' || sec === 'torneo'); // los listados y la ficha de torneo usan todo el ancho
   try {
     if (sec === 'ranking') return pagRanking();
     if (sec === 'jugador') return pagJugador(Number(partes[1]), partes[2]);
