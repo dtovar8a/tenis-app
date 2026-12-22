@@ -45,15 +45,20 @@ function valoraJugador(pos, pts, femenino) {
   if (pts >= 4) return 20; if (pts === 3) return 15; if (pts === 2) return 10; if (pts >= 1) return 5;
   return 0;
 }
-// Estrellas de nivel de un cuadro a partir de sus inscritos (sin premio en metálico, típico en categorías de base).
-function estrellasCuadro(inscritos, sexo) {
+// Suma de las 8 mejores valoraciones (Art.3) de los inscritos: es el número que
+// determina las estrellas del cuadro (se mapea con EST_NIVEL / Art.2a).
+function valoracionTop8(inscritos, sexo) {
   const fem = /femenino|femenina/i.test(sexo || '');
-  const vals = (inscritos || [])
+  return (inscritos || [])
     .filter(x => !x.baja)
     .map(x => valoraJugador(x.posicion, x.puntos, fem))
     .sort((a, b) => b - a)
-    .slice(0, 8);
-  const suma = vals.reduce((a, b) => a + b, 0);
+    .slice(0, 8)
+    .reduce((a, b) => a + b, 0);
+}
+// Estrellas de nivel de un cuadro a partir de sus inscritos (sin premio en metálico, típico en categorías de base).
+function estrellasCuadro(inscritos, sexo) {
+  const suma = valoracionTop8(inscritos, sexo);
   if (suma <= 0) return 0;
   for (const [lim, e] of EST_NIVEL) if (suma <= lim) return e;
   return 19;
@@ -160,7 +165,7 @@ function panelPuntosRonda(estrellas, categoria, sumaTop8) {
     el('div', { class: 'pr-cab' }, [
       el('span', { text: `Puntos por ronda · ${estrellas}★` }),
       el('div', { style: 'display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; justify-content:flex-end' }, [
-        sumaTop8 != null ? el('span', { style: 'font-weight:600; color:var(--verde-claro)', title: 'Suma de los puntos reales (redondeados al entero) de los 8 primeros inscritos', text: `Top 8: ${num(sumaTop8)}` }) : null,
+        sumaTop8 != null ? el('span', { style: 'font-weight:600; color:var(--verde-claro)', title: 'Suma de las 8 mejores valoraciones (Art.3) de los inscritos: es la cifra que determina las estrellas del cuadro', text: `Top 8: ${num(sumaTop8)}` }) : null,
         el('label', { class: 'pr-sel' }, ['Torneo: ', sel]),
       ]),
     ]),
@@ -1043,18 +1048,9 @@ async function pagTorneo(id) {
     const cuerpo = el('div');
     let abierto = true;
     const estrellas = estrellasCuadro(p.inscritos, p.sexo);
-    // Suma (puntos reales redondeados al entero) de los 8 primeros inscritos no dados de baja.
-    const sumaTop8 = (() => {
-      const top = [...p.inscritos].filter(x => !x.baja)
-        .sort((a, b) => (a.posicion || 1e9) - (b.posicion || 1e9)).slice(0, 8);
-      let s = 0, hay = false;
-      for (const x of top) {
-        const r = x.id != null ? D.estado.puntosReales?.[String(x.id)] : null;
-        const v = r != null ? r : (x.posicion ? Number(x.puntos) : null);
-        if (v != null) { s += Math.round(v); hay = true; }
-      }
-      return hay ? s : null;
-    })();
+    // Suma de las 8 mejores valoraciones (Art.3): es la cifra que fija las estrellas del cuadro.
+    const sv = valoracionTop8(p.inscritos, p.sexo);
+    const sumaTop8 = sv > 0 ? sv : null;
     const panelPts = estrellas ? panelPuntosRonda(estrellas, p.categoria, sumaTop8) : null;
     const insignia = estrellas
       ? el('span', {
