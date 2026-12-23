@@ -55,6 +55,16 @@ export async function leerJson(ruta, opts) {
   return r ? JSON.parse(r.texto) : null;
 }
 
+// Lee un fichero binario del repo (p. ej. el PDF de un cuadro) como Blob.
+// Devuelve el Blob o null si no existe (404). La media raw entrega los bytes tal cual.
+export async function leerBlob(ruta, { cache = 'default' } = {}) {
+  const url = `${apiBase()}/contents/${ruta}?ref=${encodeURIComponent(conexion.rama)}`;
+  const res = await fetch(url, { headers: cabeceras({ 'Accept': 'application/vnd.github.raw' }), cache });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub ${res.status} al leer ${ruta}`);
+  return res.blob();
+}
+
 // Obtiene el sha (blob) actual de un fichero, necesario para sobrescribirlo.
 // Sin caché: si el navegador reutiliza una respuesta vieja, el sha estaría caducado
 // y GitHub rechazaría la escritura con un 409.

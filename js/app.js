@@ -1014,6 +1014,29 @@ async function pagTorneos() {
 // ===========================================================================
 // TORNEO
 // ===========================================================================
+
+// Abre el PDF del cuadro (guardado en el repo privado) en una pestaña nueva. El PDF
+// de iSquad exige token y no admite CORS, así que lo baja el descargador y aquí se
+// lee por la API de GitHub como blob. La pestaña se abre YA (en el gesto del clic)
+// para que el navegador no la bloquee, y luego se le asigna la URL del blob.
+async function abrirCuadroPdf(boton, ruta) {
+  const win = window.open('', '_blank');
+  const txt = boton.textContent;
+  boton.disabled = true; boton.textContent = 'Abriendo…';
+  try {
+    const blob = await gh.leerBlob(ruta, { cache: 'no-store' });
+    if (!blob) { if (win) win.close(); toast('El PDF del cuadro aún no está disponible.'); return; }
+    const url = URL.createObjectURL(blob);
+    if (win) win.location = url; else window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    if (win) win.close();
+    toast('No se pudo abrir el cuadro: ' + e.message);
+  } finally {
+    boton.disabled = false; boton.textContent = txt;
+  }
+}
+
 async function pagTorneo(id) {
   cargando('Cargando torneo…');
   const torneos = await D.cargarTorneos();
@@ -1064,11 +1087,17 @@ async function pagTorneo(id) {
       el('span', {}, [
         el('span', { text: `${p.categoria} ${p.sexo}` }),
         insignia,
+        p.cuadro_sorteado ? el('span', { class: 'tag-cuadro', title: p.cuadro_visible === false ? 'El cuadro ya está sorteado (aún no publicado en la web de iSquad)' : 'El cuadro ya está sorteado', text: '✓ Cuadro sorteado' }) : document.createTextNode(''),
       ]),
       el('span', { class: 'silencio', text: `${p.inscritos.length} inscritos${p.fecha_sorteo ? ' · sorteo ' + p.fecha_sorteo : ''}` }),
     ]);
     cont.append(cab2);
     if (panelPts) cont.append(panelPts);
+    if (p.cuadro_sorteado && p.cuadro_pdf) {
+      const bPdf = el('button', { class: 'btn btn-peq btn-cuadro', text: '📄 Ver cuadro (PDF)' });
+      bPdf.addEventListener('click', (e) => { e.stopPropagation(); abrirCuadroPdf(bPdf, p.cuadro_pdf); });
+      cont.append(el('div', { class: 'cuadro-acciones' }, bPdf));
+    }
     // ordenar: no bajas primero, por posición (0/null al final), bajas al final
     const ord = [...p.inscritos].sort((a, b) => {
       if (a.baja !== b.baja) return a.baja ? 1 : -1;
